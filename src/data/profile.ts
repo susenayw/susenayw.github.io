@@ -1,4 +1,4 @@
-export type PageId = "home" | "focus" | "toolbox" | "activity";
+export type PageId = "home" | "focus" | "toolbox" | "activity" | "portofolio";
 
 export interface SpreadPanel {
   src: string;
@@ -42,8 +42,6 @@ export interface ContributionDay {
 export const PROFILE = {
   name: "SUWS",
   handle: "@susenayw",
-  location: "Indonesia",
-  org: "@kapal-sonkah",
   role: "Product & Systems Engineer",
   bio: "Everything is urgent until I ignore it for an hour.",
   avatar: "./images/avatar.png",
@@ -205,7 +203,7 @@ export const PAGE_PANELS: Record<PageId, SpreadPanel[]> = {
     {
       src: "/images/panels/panel_26.png",
       alt: "Manga cutout 26",
-      style: "bottom: 84px; right: 20vw; width: clamp(82px, 8.5vw, 122px);",
+      style: "bottom: 84px; right: 16vw; width: clamp(82px, 8.5vw, 122px);",
       rotate: -4.0,
       depth: 14,
       accent: "orange",
@@ -257,7 +255,7 @@ export const PAGE_PANELS: Record<PageId, SpreadPanel[]> = {
     {
       src: "/images/panels/panel_19.png",
       alt: "Manga cutout 19",
-      style: "top: 44%; right: 17vw; width: clamp(78px, 8.2vw, 118px);",
+      style: "top: 44%; right: 12vw; width: clamp(78px, 8.2vw, 118px);",
       rotate: 2.0,
       depth: 11,
       accent: "green",
@@ -275,10 +273,11 @@ export const PAGE_PANELS: Record<PageId, SpreadPanel[]> = {
     {
       src: "/images/panels/panel_50.png",
       alt: "Manga cutout 50",
-      style: "bottom: 48px; right: 2vw; width: clamp(74px, 8vw, 114px);",
+      style: "bottom: 64px; right: 2vw; width: clamp(74px, 8vw, 114px);",
       rotate: 3.6,
       depth: 21,
       accent: "pink",
     },
   ],
+  portofolio: [],
 };

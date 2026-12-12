@@ -56,6 +56,8 @@ app.innerHTML = `
       <button class="nav-tab" type="button" data-route="focus"><span class="nav-tick" aria-hidden="true"></span>Focus</button>
       <button class="nav-tab" type="button" data-route="toolbox"><span class="nav-tick" aria-hidden="true"></span>Toolbox</button>
       <button class="nav-tab" type="button" data-route="activity"><span class="nav-tick" aria-hidden="true"></span>Activity</button>
+      <span class="nav-divider" aria-hidden="true"></span>
+      <button class="nav-tab is-special" type="button" data-route="portofolio"><span class="nav-tick" aria-hidden="true"></span>Portofolio<span class="nav-special-dot" aria-hidden="true"></span></button>
     </nav>
 
     <main class="stage">
@@ -232,15 +234,22 @@ app.innerHTML = `
           </div>
         </div>
       </section>
+      <!-- PORTOFOLIO (SPECIAL SECTION) -->
+      <section class="page" data-page="portofolio" aria-label="Portofolio">
+        <div class="subpage-stack">
+          <div>
+            <h1 class="subpage-title">Portofolio</h1>
+          </div>
+          <div class="porto-placeholder" role="region" aria-label="Portofolio placeholder">
+            <p class="porto-coming">
+              Coming soon<span class="coming-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
+            </p>
+          </div>
+        </div>
+      </section>
     </main>
 
     <footer class="footbar">
-      <div class="foot-left">
-        <span>${PROFILE.name} · ${PROFILE.org}</span>
-        <button class="pulse-btn" type="button" id="pulseBtn">Pulse</button>
-        <span class="wasm-status"><span class="wasm-dot" aria-hidden="true"></span><span id="wasmBadge">WASM</span></span>
-      </div>
-
       <nav class="foot-links" aria-label="Social links">
         ${PROFILE.socials
           .map((s) =>
@@ -260,14 +269,20 @@ app.innerHTML = `
   </div>
 
   <dialog class="cmd-dialog" id="cmdDialog" closedby="any" aria-label="Command palette">
-    <div class="cmd-head">
-      <input class="cmd-input" id="cmdInput" type="text" placeholder="Jump to page or link..." autocomplete="off" />
-      <button class="cmd-close" type="button" id="cmdCloseBtn">Esc</button>
+    <div class="cmd-backdrop" id="cmdBackdrop"></div>
+    <div class="cmd-stage" id="cmdStage">
+      <div class="cmd-panel" id="cmdPanel">
+        <div class="cmd-head">
+          <input class="cmd-input" id="cmdInput" type="text" placeholder="Jump to page or link..." autocomplete="off" />
+          <button class="cmd-close" type="button" id="cmdCloseBtn">Esc</button>
+        </div>
+        <ul class="cmd-list" id="cmdList" role="listbox"></ul>
+      </div>
     </div>
-    <ul class="cmd-list" id="cmdList" role="listbox"></ul>
   </dialog>
 
   <dialog class="lightbox-dialog" id="lightboxDialog" closedby="any" aria-label="Full screen profile picture">
+    <div class="lightbox-backdrop" id="lightboxBackdrop"></div>
     <button class="lightbox-close" type="button" id="lightboxCloseBtn" aria-label="Close full screen view">Close · Esc</button>
     <div class="lightbox-stage">
       <img class="lightbox-img" id="lightboxImg" src="${PROFILE.avatar}" alt="${PROFILE.name} profile picture full screen" />
@@ -277,25 +292,114 @@ app.innerHTML = `
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 `;
 
-// Profile picture fullscreen lightbox (<dialog closedby="any"> + fallback)
+// Profile picture fullscreen lightbox (<dialog closedby="any"> + shared-element FLIP morph)
 const lightboxDialog = document.getElementById("lightboxDialog") as HTMLDialogElement;
+const lightboxBackdrop = document.getElementById("lightboxBackdrop") as HTMLDivElement;
 const lightboxImg = document.getElementById("lightboxImg") as HTMLImageElement;
 const avatarBtn = document.getElementById("avatarBtn") as HTMLButtonElement;
+const avatarImg = avatarBtn.querySelector("img") as HTMLImageElement;
+let lightboxAnim: Animation | null = null;
+let lightboxClosing = false;
+
+function getAvatarFlipTransform(): string {
+  const fromRect = avatarImg.getBoundingClientRect();
+  const toRect = lightboxImg.getBoundingClientRect();
+  if (!toRect.width || !fromRect.width) return "translate3d(0, 0, 0) scale(0.92)";
+  const dx = fromRect.left + fromRect.width / 2 - (toRect.left + toRect.width / 2);
+  const dy = fromRect.top + fromRect.height / 2 - (toRect.top + toRect.height / 2);
+  const scale = fromRect.width / toRect.width;
+  return `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+}
 
 function openLightbox(src: string, alt: string) {
+  if (lightboxDialog.open || lightboxClosing) return;
   lightboxImg.src = src;
   lightboxImg.alt = alt;
+
+  lightboxAnim?.cancel();
+  lightboxDialog.classList.remove("is-open", "is-closing");
   lightboxDialog.showModal();
+  avatarBtn.classList.add("is-morphing");
+
+  const startTransform = getAvatarFlipTransform();
+  const preferReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  if (preferReduced) {
+    lightboxDialog.classList.add("is-open");
+    return;
+  }
+
+  // Trigger backdrop blur & close button fade right after lift-off
+  requestAnimationFrame(() => {
+    lightboxDialog.classList.add("is-open");
+  });
+
+  lightboxAnim = lightboxImg.animate(
+    [
+      { transform: startTransform },
+      { transform: "translate3d(0, 0, 0) scale(1)" },
+    ],
+    {
+      duration: 420,
+      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      fill: "none",
+    }
+  );
+}
+
+function closeLightbox() {
+  if (!lightboxDialog.open || lightboxClosing) return;
+  lightboxClosing = true;
+
+  const preferReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const finishClose = () => {
+    lightboxAnim?.cancel();
+    lightboxAnim = null;
+    lightboxDialog.classList.remove("is-open", "is-closing");
+    if (lightboxDialog.open) lightboxDialog.close();
+    avatarBtn.classList.remove("is-morphing");
+    lightboxClosing = false;
+    avatarBtn.focus({ preventScroll: true });
+  };
+
+  if (preferReduced) {
+    finishClose();
+    return;
+  }
+
+  lightboxAnim?.cancel();
+  const endTransform = getAvatarFlipTransform();
+  lightboxDialog.classList.remove("is-open");
+  lightboxDialog.classList.add("is-closing");
+
+  lightboxAnim = lightboxImg.animate(
+    [
+      { transform: "translate3d(0, 0, 0) scale(1)" },
+      { transform: endTransform },
+    ],
+    {
+      duration: 340,
+      easing: "cubic-bezier(0.32, 0.72, 0, 1)",
+      fill: "forwards",
+    }
+  );
+
+  lightboxAnim.finished.then(finishClose, finishClose);
 }
 
 avatarBtn.addEventListener("click", () => {
   openLightbox(PROFILE.avatar, `${PROFILE.name} profile picture`);
 });
-document.getElementById("lightboxCloseBtn")!.addEventListener("click", () => lightboxDialog.close());
-
+document.getElementById("lightboxCloseBtn")!.addEventListener("click", closeLightbox);
+lightboxBackdrop.addEventListener("click", closeLightbox);
+lightboxImg.addEventListener("click", closeLightbox);
+lightboxDialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeLightbox();
+});
 lightboxDialog.addEventListener("click", (event) => {
   if (event.target === lightboxDialog || (event.target as HTMLElement).classList.contains("lightbox-stage")) {
-    lightboxDialog.close();
+    closeLightbox();
   }
 });
 
@@ -478,30 +582,73 @@ document.getElementById("emailFootLink")?.addEventListener("click", () => {
 const calCells = document.getElementById("calCells")!;
 const calReadout = document.getElementById("calReadout")!;
 PROFILE.stats.days.forEach((d) => {
-  const cell = document.createElement("div");
-  cell.className = "cal-cell";
   if (!d) {
-    cell.classList.add("is-empty");
-    calCells.appendChild(cell);
+    const empty = document.createElement("div");
+    empty.className = "cal-cell is-empty";
+    calCells.appendChild(empty);
     return;
   }
+  const cell = document.createElement("button");
+  cell.type = "button";
+  cell.className = "cal-cell";
   const lvl = d.c === 0 ? 0 : d.c <= 3 ? 1 : d.c <= 8 ? 2 : 3;
   cell.dataset.level = String(lvl);
   if (d.today) cell.classList.add("is-today");
   cell.textContent = String(d.day);
   const label = `Day ${d.day} · ${d.c} contrib${d.c === 1 ? "" : "s"}${d.today ? " (today)" : ""}`;
   cell.title = label;
-  cell.addEventListener("mouseenter", () => { calReadout.textContent = label; });
+  cell.setAttribute("aria-label", label);
+  const showDay = () => { calReadout.textContent = label; };
+  cell.addEventListener("mouseenter", showDay);
+  cell.addEventListener("focus", showDay);
+  cell.addEventListener("click", showDay);
   calCells.appendChild(cell);
 });
 calCells.addEventListener("mouseleave", () => { calReadout.textContent = "Hover a day"; });
 
-// Persistent draggable spread manga panels per page (positions survive page switches)
+// Persistent draggable & resizable spread manga panels per page (positions & sizes survive page switches)
 const panelsLayer = document.getElementById("panelsLayer")!;
 const panelGroups = new Map<PageId, HTMLElement>();
 const pagePanelRefs = new Map<PageId, { el: HTMLElement; depth: number; dragged: boolean }[]>();
 let activePanels: { el: HTMLElement; depth: number; dragged: boolean }[] = [];
 let topPanelZ = 10;
+let activeWheelResize: ((e: WheelEvent) => void) | null = null;
+let activeTouchPinchTarget: {
+  addPointer: (e: PointerEvent) => void;
+  movePointer: (e: PointerEvent) => void;
+  endPointer: (e: PointerEvent) => void;
+  hasPointer: (id: number) => boolean;
+} | null = null;
+
+window.addEventListener(
+  "wheel",
+  (e) => {
+    if (!activeWheelResize) return;
+    e.preventDefault();
+    e.stopPropagation();
+    activeWheelResize(e);
+  },
+  { passive: false, capture: true }
+);
+
+// Catch a second pinch finger even if it lands slightly outside a small panel
+window.addEventListener("pointerdown", (e) => {
+  if (e.pointerType !== "touch" || !activeTouchPinchTarget) return;
+  if (activeTouchPinchTarget.hasPointer(e.pointerId)) return;
+  activeTouchPinchTarget.addPointer(e);
+});
+window.addEventListener("pointermove", (e) => {
+  if (e.pointerType !== "touch" || !activeTouchPinchTarget) return;
+  if (!activeTouchPinchTarget.hasPointer(e.pointerId)) return;
+  activeTouchPinchTarget.movePointer(e);
+});
+const onWindowTouchEnd = (e: PointerEvent) => {
+  if (e.pointerType !== "touch" || !activeTouchPinchTarget) return;
+  if (!activeTouchPinchTarget.hasPointer(e.pointerId)) return;
+  activeTouchPinchTarget.endPointer(e);
+};
+window.addEventListener("pointerup", onWindowTouchEnd);
+window.addEventListener("pointercancel", onWindowTouchEnd);
 
 function initAllPanels() {
   (Object.keys(PAGE_PANELS) as PageId[]).forEach((pageId) => {
@@ -517,36 +664,167 @@ function initAllPanels() {
       el.innerHTML = `<img src="${p.src}" alt="${p.alt}" />`;
 
       const ref = { el, depth: p.depth, dragged: false };
+      const pointers = new Map<number, { x: number; y: number }>();
 
+      let baseWidth = 0;
       let startX = 0;
       let startY = 0;
       let origLeft = 0;
       let origTop = 0;
+      let lastPointerX = 0;
+      let lastPointerY = 0;
       let moved = false;
 
-      el.addEventListener("pointerdown", (e) => {
-        if (e.button !== 0) return;
+      // Two-finger pinch state
+      let pinchStartDist = 0;
+      let pinchStartWidth = 0;
+      let pinchStartMidX = 0;
+      let pinchStartMidY = 0;
+      let pinchStartLeft = 0;
+      let pinchStartTop = 0;
+
+      const getBounds = () => {
+        const refW = baseWidth || el.offsetWidth || 120;
+        const minW = Math.max(56, Math.round(refW * 0.5));
+        const maxW = Math.min(Math.round(window.innerWidth * 0.52), Math.max(380, Math.round(refW * 2.8)));
+        return { minW, maxW };
+      };
+
+      const lockPanelCoords = () => {
+        if (!baseWidth) baseWidth = el.offsetWidth || 120;
+        if (el.style.right !== "auto" || !el.style.left) {
+          const rect = el.getBoundingClientRect();
+          const curW = el.offsetWidth || rect.width;
+          const curH = el.offsetHeight || rect.height;
+          const lockedLeft = rect.left + (rect.width - curW) / 2;
+          const lockedTop = rect.top + (rect.height - curH) / 2;
+          el.style.right = "auto";
+          el.style.bottom = "auto";
+          el.style.left = `${lockedLeft}px`;
+          el.style.top = `${lockedTop}px`;
+          el.style.width = `${curW}px`;
+        }
+      };
+
+      const applyResize = (targetW: number, anchorX: number, anchorY: number) => {
+        const { minW, maxW } = getBounds();
+        const oldW = el.offsetWidth || baseWidth || 120;
+        const oldH = el.offsetHeight || oldW;
+        const newW = Math.max(minW, Math.min(maxW, targetW));
+        const ratio = newW / oldW;
+        const newH = oldH * ratio;
+
+        const curLeft = parseFloat(el.style.left) || 0;
+        const curTop = parseFloat(el.style.top) || 0;
+        let nextLeft = anchorX - (anchorX - curLeft) * ratio;
+        let nextTop = anchorY - (anchorY - curTop) * ratio;
+
+        nextLeft = Math.max(0, Math.min(Math.max(0, window.innerWidth - newW), nextLeft));
+        nextTop = Math.max(0, Math.min(Math.max(0, window.innerHeight - newH), nextTop));
+
+        el.style.width = `${newW}px`;
+        el.style.left = `${nextLeft}px`;
+        el.style.top = `${nextTop}px`;
+
+        // Keep drag baseline synced so moving after scrolling never jumps
+        origLeft = nextLeft;
+        origTop = nextTop;
+        startX = lastPointerX;
+        startY = lastPointerY;
+        moved = true;
+        ref.dragged = true;
+        el.style.setProperty("--px", "0px");
+        el.style.setProperty("--py", "0px");
+      };
+
+      const onHeldWheel = (e: WheelEvent) => {
+        const clampedDelta = Math.max(-160, Math.min(160, e.deltaY));
+        // Scroll up (negative deltaY) expands; scroll down (positive deltaY) shrinks
+        const factor = Math.exp(-clampedDelta * 0.0011);
+        applyResize(el.offsetWidth * factor, e.clientX, e.clientY);
+      };
+
+      const beginPinch = () => {
+        const pts = Array.from(pointers.values());
+        if (pts.length < 2) return;
+        const [p1, p2] = pts;
+        pinchStartDist = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+        pinchStartWidth = el.offsetWidth || baseWidth || 120;
+        pinchStartMidX = (p1.x + p2.x) / 2;
+        pinchStartMidY = (p1.y + p2.y) / 2;
+        pinchStartLeft = parseFloat(el.style.left) || 0;
+        pinchStartTop = parseFloat(el.style.top) || 0;
+        moved = true;
+        ref.dragged = true;
+        el.style.setProperty("--px", "0px");
+        el.style.setProperty("--py", "0px");
+      };
+
+      const handlePointerDown = (e: PointerEvent) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
         e.stopPropagation();
-        const rect = el.getBoundingClientRect();
-        // Lock to left/top coordinates on first drag so it never resets
-        el.style.right = "auto";
-        el.style.bottom = "auto";
-        el.style.left = `${rect.left}px`;
-        el.style.top = `${rect.top}px`;
 
-        startX = e.clientX;
-        startY = e.clientY;
-        origLeft = rect.left;
-        origTop = rect.top;
-        moved = false;
+        lockPanelCoords();
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        try {
+          el.setPointerCapture(e.pointerId);
+        } catch {
+          // Synthetic or already-ended pointers can skip capture safely
+        }
 
-        el.style.zIndex = String(++topPanelZ);
-        el.classList.add("is-dragging");
-        el.setPointerCapture(e.pointerId);
-      });
+        if (pointers.size === 1) {
+          startX = e.clientX;
+          startY = e.clientY;
+          lastPointerX = e.clientX;
+          lastPointerY = e.clientY;
+          origLeft = parseFloat(el.style.left) || 0;
+          origTop = parseFloat(el.style.top) || 0;
+          moved = false;
 
-      el.addEventListener("pointermove", (e) => {
+          el.style.zIndex = String(++topPanelZ);
+          el.classList.add("is-dragging");
+          if (e.pointerType === "touch") {
+            activeTouchPinchTarget = pinchTarget;
+          } else {
+            activeWheelResize = onHeldWheel;
+          }
+        } else if (pointers.size === 2) {
+          activeWheelResize = null;
+          beginPinch();
+        }
+      };
+
+      const handlePointerMove = (e: PointerEvent) => {
+        if (!pointers.has(e.pointerId)) return;
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (pointers.size >= 2) {
+          const pts = Array.from(pointers.values());
+          const [p1, p2] = pts;
+          const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+          const midX = (p1.x + p2.x) / 2;
+          const midY = (p1.y + p2.y) / 2;
+
+          const { minW, maxW } = getBounds();
+          const newW = Math.max(minW, Math.min(maxW, pinchStartWidth * (dist / pinchStartDist)));
+          const actualRatio = newW / pinchStartWidth;
+          const aspect = (el.offsetHeight || pinchStartWidth) / (el.offsetWidth || pinchStartWidth);
+          const newH = newW * aspect;
+
+          let nextLeft = midX - (pinchStartMidX - pinchStartLeft) * actualRatio;
+          let nextTop = midY - (pinchStartMidY - pinchStartTop) * actualRatio;
+          nextLeft = Math.max(0, Math.min(Math.max(0, window.innerWidth - newW), nextLeft));
+          nextTop = Math.max(0, Math.min(Math.max(0, window.innerHeight - newH), nextTop));
+
+          el.style.width = `${newW}px`;
+          el.style.left = `${nextLeft}px`;
+          el.style.top = `${nextTop}px`;
+          return;
+        }
+
         if (!el.classList.contains("is-dragging")) return;
+        lastPointerX = e.clientX;
+        lastPointerY = e.clientY;
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
         if (Math.hypot(dx, dy) > 4) {
@@ -555,26 +833,61 @@ function initAllPanels() {
           el.style.setProperty("--px", "0px");
           el.style.setProperty("--py", "0px");
         }
-        const maxLeft = window.innerWidth - el.offsetWidth;
-        const maxTop = window.innerHeight - el.offsetHeight;
+        const maxLeft = Math.max(0, window.innerWidth - el.offsetWidth);
+        const maxTop = Math.max(0, window.innerHeight - el.offsetHeight);
         el.style.left = `${Math.max(0, Math.min(maxLeft, origLeft + dx))}px`;
         el.style.top = `${Math.max(0, Math.min(maxTop, origTop + dy))}px`;
-      });
+      };
 
-      const finishDrag = (e: PointerEvent) => {
-        if (!el.classList.contains("is-dragging")) return;
-        el.classList.remove("is-dragging");
-        if (el.hasPointerCapture(e.pointerId)) {
-          el.releasePointerCapture(e.pointerId);
+      const finishPointer = (e: PointerEvent) => {
+        if (!pointers.has(e.pointerId)) return;
+        pointers.delete(e.pointerId);
+        try {
+          if (el.hasPointerCapture(e.pointerId)) {
+            el.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          // ignore
         }
-        if (!moved) {
-          const r = el.getBoundingClientRect();
-          triggerPulse(r.left + r.width / 2, r.top + r.height / 2);
+
+        if (pointers.size === 1) {
+          // Smoothly resume single-finger drag from remaining pointer
+          const [rem] = Array.from(pointers.values());
+          startX = rem.x;
+          startY = rem.y;
+          lastPointerX = rem.x;
+          lastPointerY = rem.y;
+          origLeft = parseFloat(el.style.left) || 0;
+          origTop = parseFloat(el.style.top) || 0;
+          return;
+        }
+
+        if (pointers.size === 0) {
+          el.classList.remove("is-dragging");
+          if (activeWheelResize === onHeldWheel) {
+            activeWheelResize = null;
+          }
+          if (activeTouchPinchTarget === pinchTarget) {
+            activeTouchPinchTarget = null;
+          }
+          if (!moved) {
+            const r = el.getBoundingClientRect();
+            triggerPulse(r.left + r.width / 2, r.top + r.height / 2);
+          }
         }
       };
 
-      el.addEventListener("pointerup", finishDrag);
-      el.addEventListener("pointercancel", finishDrag);
+      const pinchTarget = {
+        addPointer: handlePointerDown,
+        movePointer: handlePointerMove,
+        endPointer: finishPointer,
+        hasPointer: (id: number) => pointers.has(id),
+      };
+
+      el.addEventListener("pointerdown", handlePointerDown);
+      el.addEventListener("pointermove", handlePointerMove);
+      el.addEventListener("pointerup", finishPointer);
+      el.addEventListener("pointercancel", finishPointer);
 
       group.appendChild(el);
       return ref;
@@ -585,6 +898,11 @@ function initAllPanels() {
     pagePanelRefs.set(pageId, refs);
   });
 }
+
+window.addEventListener("blur", () => {
+  activeWheelResize = null;
+  activeTouchPinchTarget = null;
+});
 
 initAllPanels();
 
@@ -609,7 +927,7 @@ function switchPanelGroup(target: PageId, prev: PageId, dir: "up" | "down", anim
 }
 
 // Page router + directional up/down scroll animations
-const validPages: PageId[] = ["home", "focus", "toolbox", "activity"];
+const validPages: PageId[] = ["home", "focus", "toolbox", "activity", "portofolio"];
 let currentPage: PageId = "home";
 const animClasses = ["is-entering-down", "is-entering-up", "is-leaving-down", "is-leaving-up"];
 let leaveTimer: number | undefined;
@@ -709,7 +1027,6 @@ if (location.hash) {
 // Rust/WASM Dot-Matrix Pulse Engine
 const canvas = document.getElementById("dotCanvas") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
-const wasmBadge = document.getElementById("wasmBadge")!;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // Interpolate dot color smoothly from pure black (#0F0F0F) to rose-pink (#E11D48)
@@ -744,7 +1061,7 @@ function triggerPulse(x: number, y: number) {
 window.addEventListener("pointermove", (e) => {
   const target = e.target as HTMLElement | null;
   const inQuietZone = Boolean(
-    target?.closest(".spine-nav, .activity-sections, .footbar, .corner-bar, a, button, dialog")
+    target?.closest(".spine-nav, .activity-sections, .porto-placeholder, .footbar, .corner-bar, a, button, dialog")
   );
   if (inQuietZone) {
     wasmField?.set_pointer(-999, -999, false);
@@ -770,10 +1087,6 @@ window.addEventListener("pointerleave", () => {
 document.addEventListener("click", (e) => {
   if ((e.target as HTMLElement).closest("a, button, dialog, input, .manga-panel")) return;
   triggerPulse(e.clientX, e.clientY);
-});
-
-document.getElementById("pulseBtn")!.addEventListener("click", () => {
-  triggerPulse(window.innerWidth * 0.65, window.innerHeight * 0.35);
 });
 
 function drawFrame(now: number) {
@@ -806,27 +1119,31 @@ function drawFrame(now: number) {
     await mod.default();
     wasmField = new mod.DotField(window.innerWidth, window.innerHeight, 20);
     wasmFuzzy = mod.fuzzy_match;
-    wasmBadge.textContent = "Rust/WASM";
     if (reducedMotion) drawFrame(performance.now());
   } catch (err) {
     console.warn("WASM init fallback:", err);
-    wasmBadge.textContent = "Fallback";
   }
 })();
 
 requestAnimationFrame(drawFrame);
 
-// Command Palette (<dialog closedby="any"> + fallback + Rust fuzzy_match)
+// Command Palette (<dialog closedby="any"> + FLIP motion + Rust fuzzy_match)
 const cmdDialog = document.getElementById("cmdDialog") as HTMLDialogElement;
+const cmdBackdrop = document.getElementById("cmdBackdrop") as HTMLDivElement;
+const cmdPanel = document.getElementById("cmdPanel") as HTMLDivElement;
+const openCmdBtn = document.getElementById("openCmdBtn") as HTMLButtonElement;
 const cmdInput = document.getElementById("cmdInput") as HTMLInputElement;
 const cmdList = document.getElementById("cmdList")!;
 let activeIdx = 0;
+let cmdAnim: Animation | null = null;
+let cmdClosing = false;
 
 const commands = [
   { name: "Go to Home", sub: "page", run: () => navigate("home") },
   { name: "Go to Focus", sub: "page", run: () => navigate("focus") },
   { name: "Go to Toolbox", sub: "page", run: () => navigate("toolbox") },
-  { name: "Go to Activity", sub: "section", run: () => navigate("activity") },
+  { name: "Go to Activity", sub: "page", run: () => navigate("activity") },
+  { name: "Go to Portofolio", sub: "featured", run: () => navigate("portofolio") },
   {
     name: "Open Gmail compose",
     sub: PROFILE.email,
@@ -904,23 +1221,107 @@ function renderCommands() {
     .join("");
 }
 
+function getCmdFlipTransform(): string {
+  const fromRect = openCmdBtn.getBoundingClientRect();
+  const toRect = cmdPanel.getBoundingClientRect();
+  if (!toRect.width || !fromRect.width) return "translate3d(0, -18px, 0) scale(0.92)";
+  const dx = (fromRect.left + fromRect.width / 2 - (toRect.left + toRect.width / 2)) * 0.42;
+  const dy = (fromRect.top + fromRect.height / 2 - (toRect.top + toRect.height / 2)) * 0.42;
+  return `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(0.86)`;
+}
+
 function openCmd() {
+  if (cmdDialog.open || cmdClosing) return;
   cmdInput.value = "";
   activeIdx = 0;
   renderCommands();
+
+  cmdAnim?.cancel();
+  cmdDialog.classList.remove("is-open", "is-closing");
   cmdDialog.showModal();
   cmdInput.focus();
+
+  const preferReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (preferReduced) {
+    cmdDialog.classList.add("is-open");
+    return;
+  }
+
+  const startTransform = getCmdFlipTransform();
+  requestAnimationFrame(() => {
+    cmdDialog.classList.add("is-open");
+  });
+
+  cmdAnim = cmdPanel.animate(
+    [
+      { opacity: 0, transform: startTransform },
+      { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
+    ],
+    {
+      duration: 380,
+      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      fill: "none",
+    }
+  );
+}
+
+function closeCmd(afterClose?: () => void) {
+  if (!cmdDialog.open || cmdClosing) return;
+  cmdClosing = true;
+
+  const preferReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const finishClose = () => {
+    cmdAnim?.cancel();
+    cmdAnim = null;
+    cmdDialog.classList.remove("is-open", "is-closing");
+    if (cmdDialog.open) cmdDialog.close();
+    cmdClosing = false;
+    afterClose?.();
+  };
+
+  if (preferReduced) {
+    finishClose();
+    return;
+  }
+
+  cmdAnim?.cancel();
+  const endTransform = getCmdFlipTransform();
+  cmdDialog.classList.remove("is-open");
+  cmdDialog.classList.add("is-closing");
+
+  cmdAnim = cmdPanel.animate(
+    [
+      { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
+      { opacity: 0, transform: endTransform },
+    ],
+    {
+      duration: 260,
+      easing: "cubic-bezier(0.32, 0.72, 0, 1)",
+      fill: "forwards",
+    }
+  );
+
+  cmdAnim.finished.then(finishClose, finishClose);
 }
 
 function runCommand(idx: number) {
   const item = filtered[idx];
   if (!item) return;
-  cmdDialog.close();
-  item.run();
+  closeCmd(() => item.run());
 }
 
-document.getElementById("openCmdBtn")!.addEventListener("click", openCmd);
-document.getElementById("cmdCloseBtn")!.addEventListener("click", () => cmdDialog.close());
+openCmdBtn.addEventListener("click", openCmd);
+document.getElementById("cmdCloseBtn")!.addEventListener("click", () => closeCmd());
+cmdBackdrop.addEventListener("click", () => closeCmd());
+cmdDialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeCmd();
+});
+cmdDialog.addEventListener("click", (event) => {
+  if (event.target === cmdDialog || (event.target as HTMLElement).id === "cmdStage") {
+    closeCmd();
+  }
+});
 cmdInput.addEventListener("input", () => { activeIdx = 0; renderCommands(); });
 cmdList.addEventListener("click", (e) => {
   const btn = (e.target as HTMLElement).closest<HTMLElement>(".cmd-item");
@@ -947,7 +1348,7 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
 window.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
-    if (cmdDialog.open) cmdDialog.close();
+    if (cmdDialog.open) closeCmd();
     else openCmd();
     return;
   }
@@ -961,16 +1362,3 @@ window.addEventListener("keydown", (e) => {
     stepPage(e.key === "ArrowDown" ? "down" : "up");
   }
 });
-
-if (!("closedBy" in HTMLDialogElement.prototype)) {
-  cmdDialog.addEventListener("click", (event) => {
-    if (event.target !== cmdDialog) return;
-    const rect = cmdDialog.getBoundingClientRect();
-    const inside =
-      rect.top <= event.clientY &&
-      event.clientY <= rect.top + rect.height &&
-      rect.left <= event.clientX &&
-      event.clientX <= rect.left + rect.width;
-    if (!inside) cmdDialog.close();
-  });
-}
