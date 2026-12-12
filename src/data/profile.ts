@@ -1,4 +1,4 @@
-export type PageId = "home" | "focus" | "toolbox" | "activity" | "portofolio";
+export type PageId = "home" | "focus" | "toolbox" | "activity" | "portfolio";
 
 export interface SpreadPanel {
   src: string;
@@ -279,5 +279,5 @@ export const PAGE_PANELS: Record<PageId, SpreadPanel[]> = {
       accent: "pink",
     },
   ],
-  portofolio: [],
+  portfolio: [],
 };

@@ -973,8 +973,8 @@ button {
   pointer-events: none;
 }
 
-/* ==================== PAGE: PORTOFOLIO (SPECIAL) ==================== */
-.page[data-page="portofolio"] {
+/* ==================== PAGE: PORTFOLIO (SPECIAL) ==================== */
+.page[data-page="portfolio"] {
   max-width: none;
 }
 

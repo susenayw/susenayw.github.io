@@ -57,7 +57,7 @@ app.innerHTML = `
       <button class="nav-tab" type="button" data-route="toolbox"><span class="nav-tick" aria-hidden="true"></span>Toolbox</button>
       <button class="nav-tab" type="button" data-route="activity"><span class="nav-tick" aria-hidden="true"></span>Activity</button>
       <span class="nav-divider" aria-hidden="true"></span>
-      <button class="nav-tab is-special" type="button" data-route="portofolio"><span class="nav-tick" aria-hidden="true"></span>Portofolio<span class="nav-special-dot" aria-hidden="true"></span></button>
+      <button class="nav-tab is-special" type="button" data-route="portfolio"><span class="nav-tick" aria-hidden="true"></span>Portfolio<span class="nav-special-dot" aria-hidden="true"></span></button>
     </nav>
 
     <main class="stage">
@@ -234,13 +234,13 @@ app.innerHTML = `
           </div>
         </div>
       </section>
-      <!-- PORTOFOLIO (SPECIAL SECTION) -->
-      <section class="page" data-page="portofolio" aria-label="Portofolio">
+      <!-- PORTFOLIO (SPECIAL SECTION) -->
+      <section class="page" data-page="portfolio" aria-label="Portfolio">
         <div class="subpage-stack">
           <div>
-            <h1 class="subpage-title">Portofolio</h1>
+            <h1 class="subpage-title">Portfolio</h1>
           </div>
-          <div class="porto-placeholder" role="region" aria-label="Portofolio placeholder">
+          <div class="porto-placeholder" role="region" aria-label="Portfolio placeholder">
             <p class="porto-coming">
               Coming soon<span class="coming-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
             </p>
@@ -927,7 +927,7 @@ function switchPanelGroup(target: PageId, prev: PageId, dir: "up" | "down", anim
 }
 
 // Page router + directional up/down scroll animations
-const validPages: PageId[] = ["home", "focus", "toolbox", "activity", "portofolio"];
+const validPages: PageId[] = ["home", "focus", "toolbox", "activity", "portfolio"];
 let currentPage: PageId = "home";
 const animClasses = ["is-entering-down", "is-entering-up", "is-leaving-down", "is-leaving-up"];
 let leaveTimer: number | undefined;
@@ -1143,7 +1143,7 @@ const commands = [
   { name: "Go to Focus", sub: "page", run: () => navigate("focus") },
   { name: "Go to Toolbox", sub: "page", run: () => navigate("toolbox") },
   { name: "Go to Activity", sub: "page", run: () => navigate("activity") },
-  { name: "Go to Portofolio", sub: "featured", run: () => navigate("portofolio") },
+  { name: "Go to Portfolio", sub: "featured", run: () => navigate("portfolio") },
   {
     name: "Open Gmail compose",
     sub: PROFILE.email,
