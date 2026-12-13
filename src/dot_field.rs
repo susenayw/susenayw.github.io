@@ -115,38 +115,3 @@ impl DotField {
         &self.out_buf
     }
 }
-
-pub fn fuzzy_match(text: &str, query: &str) -> Option<(i32, Vec<usize>)> {
-    let q_trim = query.trim();
-    if q_trim.is_empty() {
-        return Some((1, Vec::new()));
-    }
-    let t_chars: Vec<char> = text.to_lowercase().chars().collect();
-    let q_chars: Vec<char> = q_trim.to_lowercase().chars().collect();
-
-    let mut indices = Vec::with_capacity(q_chars.len());
-    let mut qi = 0usize;
-    let mut score: i32 = 100;
-    let mut prev: isize = -2;
-
-    for (ti, &tc) in t_chars.iter().enumerate() {
-        if qi < q_chars.len() && tc == q_chars[qi] {
-            let idx = ti as isize;
-            if idx == prev + 1 {
-                score += 14;
-            }
-            if ti == 0 || matches!(t_chars[ti - 1], ' ' | '-' | '_' | '/' | '@') {
-                score += 12;
-            }
-            indices.push(ti);
-            prev = idx;
-            qi += 1;
-        }
-    }
-
-    if qi != q_chars.len() {
-        return None;
-    }
-    score -= (t_chars.len() as i32 - q_chars.len() as i32).max(0);
-    Some((score, indices))
-}

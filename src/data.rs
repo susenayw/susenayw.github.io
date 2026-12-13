@@ -36,16 +36,6 @@ impl PageId {
         }
     }
 
-    pub fn from_str(s: &str) -> Self {
-        match s {
-            "focus" => PageId::Focus,
-            "toolbox" => PageId::Toolbox,
-            "activity" => PageId::Activity,
-            "portfolio" | "portofolio" => PageId::Portfolio,
-            _ => PageId::Home,
-        }
-    }
-
     pub fn index(self) -> usize {
         Self::ALL.iter().position(|&p| p == self).unwrap_or(0)
     }
@@ -96,6 +86,11 @@ pub struct SpreadPanel {
 }
 
 pub const NAME: &str = "SUWS";
+pub const ALL_ASA_PANEL_COUNT: usize = 50;
+
+pub fn asa_panel_src(idx_1_based: usize) -> String {
+    format!("/images/panels/panel_{idx_1_based:02}.png")
+}
 pub const HANDLE: &str = "@susenayw";
 pub const ROLE: &str = "Product & Systems Engineer";
 pub const BIO: &str = "Everything is urgent until I ignore it for an hour.";

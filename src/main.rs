@@ -3,6 +3,7 @@ mod data;
 mod dot_field;
 mod icons;
 mod motion;
+mod playground;
 mod presence;
 
 fn main() {

@@ -4,59 +4,73 @@ use std::rc::Rc;
 use leptos::prelude::*;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
-use web_sys::{Element, HtmlDialogElement, HtmlInputElement, KeyboardEvent, MouseEvent, WheelEvent};
+use web_sys::{Element, HtmlDialogElement, KeyboardEvent, MouseEvent, WheelEvent};
 
 use crate::data::{
     AVATAR, BIO, CHIPS, CONTRIBUTION_DAYS, EMAIL, FOCUS, HANDLE, NAME, ROLE, SOCIALS,
     SPOKEN_LANGUAGES, STATS_CONTRIBUTIONS, STATS_FOLLOWERS, STATS_REPOS, TOOLBOX, PageId,
 };
-use crate::dot_field::fuzzy_match;
 use crate::icons::icon_svg;
 use crate::motion::{
-    MotionController, close_dialog_flip, close_menu_morph, open_dialog_flip, open_menu_morph,
-    prefers_reduced_motion, setup_canvas_and_panels, switch_panel_group,
+    MotionController, close_dialog_flip, close_menu_morph, on_menu_contextmenu, open_dialog_flip,
+    open_menu_morph, prefers_reduced_motion, setup_canvas_and_panels, switch_panel_group,
 };
+use crate::playground::{DemoControlState, DemoId, start_demo_loop};
 use crate::presence::{DiscordState, SpotifyState, fetch_presence};
 
-#[derive(Clone, PartialEq, Eq)]
-struct CmdItem {
-    name: String,
-    group: String,
-    key_hint: String,
-    action: CmdAction,
+fn default_cal_prompt() -> &'static str {
+    let is_mobile = web_sys::window().is_some_and(|w| {
+        let vw = w.inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(1280.0);
+        let vh = w.inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(800.0);
+        let coarse = w
+            .match_media("(pointer: coarse)")
+            .ok()
+            .flatten()
+            .is_some_and(|m| m.matches());
+        coarse || vw <= 680.0 || (vw <= 820.0 && vw / vh.max(1.0) <= 0.75)
+    });
+    if is_mobile { "Tap a day" } else { "Hover a day" }
 }
 
-#[derive(Clone, PartialEq, Eq)]
-enum CmdAction {
-    Navigate(PageId),
-    ToggleTheme,
-    OpenEmail,
-    CopyEmail,
-    OpenUrl(String),
-    Pulse,
-}
-
-fn highlight_match(text: &str, indices: &[usize]) -> String {
-    if indices.is_empty() {
-        return text.to_string();
+fn mobile_tab_icon(page: PageId) -> &'static str {
+    match page {
+        PageId::Home => r##"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>"##,
+        PageId::Focus => r##"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>"##,
+        PageId::Toolbox => r##"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>"##,
+        PageId::Activity => r##"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 12 7.5 12 10.5 5 14 19 16.5 12 21 12"/></svg>"##,
+        PageId::Portfolio => r##"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 3 21 8.2 12 13.4 3 8.2 12 3"/><polyline points="3 13.5 12 18.7 21 13.5"/></svg>"##,
     }
-    let mut out = String::with_capacity(text.len() + indices.len() * 13);
-    for (i, ch) in text.chars().enumerate() {
-        if indices.contains(&i) {
-            out.push_str("<mark>");
-            out.push(ch);
-            out.push_str("</mark>");
-        } else {
-            out.push(ch);
-        }
-    }
-    out
 }
 
 fn open_external(url: &str) {
     if let Some(win) = web_sys::window() {
         let _ = win.open_with_url_and_target_and_features(url, "_blank", "noopener,noreferrer");
     }
+}
+
+fn kinetic_chars(text: &'static str) -> impl IntoView {
+    text.chars()
+        .enumerate()
+        .map(|(i, ch)| {
+            let s = ch.to_string();
+            let style = format!("--mg-i: {i};");
+            view! {
+                <span class="mg-mask"><span class="mg-glyph" style=style>{s}</span></span>
+            }
+        })
+        .collect_view()
+}
+
+fn kinetic_words(text: &'static str) -> impl IntoView {
+    text.split(' ')
+        .enumerate()
+        .map(|(i, word)| {
+            let style = format!("--mg-i: {i};");
+            view! {
+                <span class="mg-mask mg-word-gap"><span class="mg-glyph" style=style>{word}</span></span>
+            }
+        })
+        .collect_view()
 }
 
 #[component]
@@ -66,6 +80,17 @@ pub fn App() -> impl IntoView {
     let (nav_dir, set_nav_dir) = signal("down");
     let (is_leaving, set_is_leaving) = signal(false);
     let (is_entering, set_is_entering) = signal(false);
+    let (in_playground, set_in_playground) = signal(false);
+    let (pg_transition, set_pg_transition) = signal("");
+    let (active_demo, set_active_demo) = signal(None::<DemoId>);
+    let (demo_closing, set_demo_closing) = signal(false);
+    let (demo_word, set_demo_word) = signal("SUWS".to_string());
+    let (demo_snappy, set_demo_snappy) = signal(true);
+    let (demo_preset, set_demo_preset) = signal(0_u8);
+    let (demo_wind, set_demo_wind) = signal(false);
+    let (demo_corners, set_demo_corners) = signal(false);
+    let (demo_repel, set_demo_repel) = signal(false);
+    let demo_ctrl = StoredValue::new_local(None::<Rc<RefCell<DemoControlState>>>);
 
     let initial_theme = web_sys::window()
         .and_then(|w| w.local_storage().ok().flatten())
@@ -74,9 +99,7 @@ pub fn App() -> impl IntoView {
         .unwrap_or_else(|| "dark".to_string());
 
     let (theme, set_theme) = signal(initial_theme.clone());
-    let (cmd_query, set_cmd_query) = signal(String::new());
-    let (cmd_idx, set_cmd_idx) = signal(0usize);
-    let (cal_readout, set_cal_readout) = signal("Hover a day".to_string());
+    let (cal_readout, set_cal_readout) = signal(default_cal_prompt().to_string());
     let (toast_msg, set_toast_msg) = signal(String::new());
     let (toast_show, set_toast_show) = signal(false);
 
@@ -137,7 +160,134 @@ pub fn App() -> impl IntoView {
 
     let leave_timer = StoredValue::new_local(None::<i32>);
     let enter_timer = StoredValue::new_local(None::<i32>);
+    let pg_timer = StoredValue::new_local(None::<i32>);
+    let demo_close_timer = StoredValue::new_local(None::<i32>);
+
+    let finish_close_demo = move || {
+        if let Some(win) = web_sys::window() {
+            demo_close_timer.update_value(|tid| {
+                if let Some(id) = tid.take() {
+                    win.clear_timeout_with_handle(id);
+                }
+            });
+        }
+        demo_ctrl.update_value(|slot| {
+            if let Some(st) = slot.take() {
+                st.borrow_mut().running = false;
+            }
+        });
+        set_demo_closing.set(false);
+        set_active_demo.set(None);
+    };
+
+    let close_demo = move || {
+        if active_demo.get_untracked().is_none() || demo_closing.get_untracked() {
+            return;
+        }
+        set_demo_closing.set(true);
+        if let Some(win) = web_sys::window() {
+            demo_close_timer.update_value(|tid| {
+                if let Some(id) = tid.take() {
+                    win.clear_timeout_with_handle(id);
+                }
+            });
+            let cb = Closure::once(move || {
+                finish_close_demo();
+            });
+            if let Ok(tid) = win.set_timeout_with_callback_and_timeout_and_arguments_0(
+                cb.as_ref().unchecked_ref(),
+                260,
+            ) {
+                demo_close_timer.set_value(Some(tid));
+            }
+            cb.forget();
+        } else {
+            finish_close_demo();
+        }
+    };
+
+    let open_demo = move |id: DemoId| {
+        finish_close_demo();
+        let st = Rc::new(RefCell::new(DemoControlState::default()));
+        set_demo_word.set("SUWS".to_string());
+        set_demo_snappy.set(true);
+        set_demo_preset.set(0);
+        set_demo_wind.set(false);
+        set_demo_corners.set(false);
+        set_demo_repel.set(false);
+        demo_ctrl.set_value(Some(st.clone()));
+        set_active_demo.set(Some(id));
+
+        if let Some(win) = web_sys::window() {
+            let cb = Closure::once(move || {
+                start_demo_loop(id, st);
+            });
+            let _ = win.request_animation_frame(cb.as_ref().unchecked_ref());
+            cb.forget();
+        }
+    };
+
+    let open_playground = move || {
+        if in_playground.get_untracked() || current_page.get_untracked() != PageId::Portfolio {
+            return;
+        }
+        set_in_playground.set(true);
+        set_pg_transition.set("to-playground");
+        if let Some(win) = web_sys::window() {
+            pg_timer.update_value(|tid| {
+                if let Some(id) = tid.take() {
+                    win.clear_timeout_with_handle(id);
+                }
+            });
+            let cb = Closure::once(move || {
+                set_pg_transition.set("");
+            });
+            if let Ok(tid) = win.set_timeout_with_callback_and_timeout_and_arguments_0(
+                cb.as_ref().unchecked_ref(),
+                720,
+            ) {
+                pg_timer.set_value(Some(tid));
+            }
+            cb.forget();
+        }
+    };
+
+    let close_playground = move || {
+        if active_demo.get_untracked().is_some() {
+            finish_close_demo();
+        }
+        if !in_playground.get_untracked() {
+            return;
+        }
+        set_in_playground.set(false);
+        set_pg_transition.set("to-portfolio");
+        if let Some(win) = web_sys::window() {
+            pg_timer.update_value(|tid| {
+                if let Some(id) = tid.take() {
+                    win.clear_timeout_with_handle(id);
+                }
+            });
+            let cb = Closure::once(move || {
+                set_pg_transition.set("");
+            });
+            if let Ok(tid) = win.set_timeout_with_callback_and_timeout_and_arguments_0(
+                cb.as_ref().unchecked_ref(),
+                720,
+            ) {
+                pg_timer.set_value(Some(tid));
+            }
+            cb.forget();
+        }
+    };
+
     let navigate = move |target: PageId, forced_dir: Option<&'static str>| {
+        if active_demo.get_untracked().is_some() {
+            finish_close_demo();
+        }
+        if in_playground.get_untracked() {
+            set_in_playground.set(false);
+            set_pg_transition.set("");
+        }
         let prev = current_page.get_untracked();
         if prev == target {
             return;
@@ -153,6 +303,11 @@ pub fn App() -> impl IntoView {
         ctrl.with_value(|c| switch_panel_group(c, target, prev, dir, true));
 
         if let Some(win) = web_sys::window() {
+            if let Some(doc) = win.document()
+                && let Ok(Some(stage)) = doc.query_selector(".stage")
+            {
+                stage.set_scroll_top(0);
+            }
             leave_timer.update_value(|tid| {
                 if let Some(id) = tid.take() {
                     win.clear_timeout_with_handle(id);
@@ -168,7 +323,7 @@ pub fn App() -> impl IntoView {
             });
             if let Ok(tid) = win.set_timeout_with_callback_and_timeout_and_arguments_0(
                 cb_leave.as_ref().unchecked_ref(),
-                220,
+                170,
             ) {
                 leave_timer.set_value(Some(tid));
             }
@@ -179,7 +334,7 @@ pub fn App() -> impl IntoView {
             });
             if let Ok(tid) = win.set_timeout_with_callback_and_timeout_and_arguments_0(
                 cb_enter.as_ref().unchecked_ref(),
-                580,
+                840,
             ) {
                 enter_timer.set_value(Some(tid));
             }
@@ -187,80 +342,19 @@ pub fn App() -> impl IntoView {
         }
     };
 
+    // Clamped vertical navigation: stops at Home (top) and Portfolio (bottom), no endless wrap
     let step_page = move |dir: &'static str| {
+        if in_playground.get_untracked() {
+            return;
+        }
         let idx = current_page.get_untracked().index();
         let len = PageId::ALL.len();
-        let next_idx = if dir == "down" { (idx + 1) % len } else { (idx + len - 1) % len };
-        navigate(PageId::ALL[next_idx], Some(dir));
-    };
-
-    let all_commands = {
-        let mut cmds = vec![
-            CmdItem { name: "Home".into(), group: "Navigate".into(), key_hint: "01".into(), action: CmdAction::Navigate(PageId::Home) },
-            CmdItem { name: "Focus".into(), group: "Navigate".into(), key_hint: "02".into(), action: CmdAction::Navigate(PageId::Focus) },
-            CmdItem { name: "Toolbox".into(), group: "Navigate".into(), key_hint: "03".into(), action: CmdAction::Navigate(PageId::Toolbox) },
-            CmdItem { name: "Activity".into(), group: "Navigate".into(), key_hint: "04".into(), action: CmdAction::Navigate(PageId::Activity) },
-            CmdItem { name: "Portfolio".into(), group: "Featured".into(), key_hint: "05".into(), action: CmdAction::Navigate(PageId::Portfolio) },
-            CmdItem { name: "Toggle Light / Dark".into(), group: "Theme".into(), key_hint: "T".into(), action: CmdAction::ToggleTheme },
-            CmdItem { name: "Compose Email".into(), group: "Contact".into(), key_hint: "E".into(), action: CmdAction::OpenEmail },
-            CmdItem { name: "Copy Email Address".into(), group: "Contact".into(), key_hint: "C".into(), action: CmdAction::CopyEmail },
-        ];
-        for s in SOCIALS {
-            if s.id != "email" {
-                cmds.push(CmdItem {
-                    name: s.label.into(),
-                    group: "Link".into(),
-                    key_hint: "↗".into(),
-                    action: CmdAction::OpenUrl(s.url.into()),
-                });
+        if dir == "down" {
+            if idx + 1 < len {
+                navigate(PageId::ALL[idx + 1], Some("down"));
             }
-        }
-        cmds.push(CmdItem { name: "Pulse Dot Field".into(), group: "FX".into(), key_hint: "P".into(), action: CmdAction::Pulse });
-        cmds
-    };
-
-    let filtered_commands = Memo::new({
-        let all_commands = all_commands.clone();
-        move |_| {
-            let q = cmd_query.get();
-            let mut scored: Vec<(CmdItem, i32, Vec<usize>)> = all_commands
-                .iter()
-                .filter_map(|item| {
-                    fuzzy_match(&item.name, &q).map(|(score, indices)| (item.clone(), score, indices))
-                })
-                .collect();
-            scored.sort_by(|a, b| b.1.cmp(&a.1));
-            scored
-        }
-    });
-
-    let run_cmd_action = move |action: CmdAction| match action {
-        CmdAction::Navigate(p) => navigate(p, None),
-        CmdAction::ToggleTheme => {
-            let next = if theme.get_untracked() == "dark" { "light" } else { "dark" };
-            apply_theme(next);
-            show_toast(if next == "light" { "Light mode" } else { "Dark mode" });
-        }
-        CmdAction::OpenEmail => {
-            open_external(&format!("https://mail.google.com/mail/?view=cm&to={EMAIL}"));
-            if let Some(win) = web_sys::window() {
-                let _ = win.navigator().clipboard().write_text(EMAIL);
-            }
-            show_toast(&format!("Opening Gmail · {EMAIL} copied"));
-        }
-        CmdAction::CopyEmail => {
-            if let Some(win) = web_sys::window() {
-                let _ = win.navigator().clipboard().write_text(EMAIL);
-                show_toast(&format!("Copied {EMAIL}"));
-            }
-        }
-        CmdAction::OpenUrl(u) => open_external(&u),
-        CmdAction::Pulse => {
-            if let Some(win) = web_sys::window() {
-                let w = win.inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(1280.0) as f32;
-                let h = win.inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(800.0) as f32;
-                ctrl.with_value(|c| c.borrow_mut().pulse(w * 0.65, h * 0.35));
-            }
+        } else if idx > 0 {
+            navigate(PageId::ALL[idx - 1], Some("up"));
         }
     };
 
@@ -344,8 +438,6 @@ pub fn App() -> impl IntoView {
                     if is_open {
                         close_menu_morph(None);
                     } else {
-                        set_cmd_query.set(String::new());
-                        set_cmd_idx.set(0);
                         open_menu_morph();
                     }
                     return;
@@ -359,6 +451,13 @@ pub fn App() -> impl IntoView {
                 if modal_open {
                     return;
                 }
+                if active_demo.get_untracked().is_some() {
+                    if e.key() == "Escape" {
+                        e.prevent_default();
+                        close_demo();
+                    }
+                    return;
+                }
                 if let Some(active) = doc.active_element() {
                     let tag = active.tag_name();
                     if tag == "INPUT" || tag == "TEXTAREA" {
@@ -368,11 +467,58 @@ pub fn App() -> impl IntoView {
                 if e.key() == "ArrowDown" || e.key() == "ArrowUp" {
                     e.prevent_default();
                     step_page(if e.key() == "ArrowDown" { "down" } else { "up" });
+                } else if e.key() == "ArrowRight"
+                    && current_page.get_untracked() == PageId::Portfolio
+                    && !in_playground.get_untracked()
+                {
+                    e.prevent_default();
+                    open_playground();
+                } else if e.key() == "ArrowLeft" && in_playground.get_untracked() {
+                    e.prevent_default();
+                    close_playground();
                 }
             }
         });
         let _ = win.add_event_listener_with_callback("keydown", on_keydown.as_ref().unchecked_ref());
         on_keydown.forget();
+
+        // Touch horizontal swipe between Portfolio <-> Playground
+        let swipe_start = Rc::new(RefCell::new(None::<(f64, f64)>));
+        let on_pdown = Closure::<dyn FnMut(web_sys::PointerEvent)>::new({
+            let swipe_start = swipe_start.clone();
+            move |e: web_sys::PointerEvent| {
+                if e.pointer_type() == "touch" {
+                    *swipe_start.borrow_mut() = Some((e.client_x() as f64, e.client_y() as f64));
+                }
+            }
+        });
+        let _ = win.add_event_listener_with_callback("pointerdown", on_pdown.as_ref().unchecked_ref());
+        on_pdown.forget();
+
+        let on_pup = Closure::<dyn FnMut(web_sys::PointerEvent)>::new({
+            let swipe_start = swipe_start.clone();
+            move |e: web_sys::PointerEvent| {
+                if e.pointer_type() != "touch" || active_demo.get_untracked().is_some() {
+                    return;
+                }
+                if let Some((sx, sy)) = swipe_start.borrow_mut().take() {
+                    let dx = e.client_x() as f64 - sx;
+                    let dy = e.client_y() as f64 - sy;
+                    if dx.abs() > 55.0 && dx.abs() > dy.abs() * 1.3 {
+                        if dx < 0.0
+                            && current_page.get_untracked() == PageId::Portfolio
+                            && !in_playground.get_untracked()
+                        {
+                            open_playground();
+                        } else if dx > 0.0 && in_playground.get_untracked() {
+                            close_playground();
+                        }
+                    }
+                }
+            }
+        });
+        let _ = win.add_event_listener_with_callback("pointerup", on_pup.as_ref().unchecked_ref());
+        on_pup.forget();
 
         // Live Discord + Spotify presence initial fetch + 20s poll
         let load_presence = move || {
@@ -401,6 +547,26 @@ pub fn App() -> impl IntoView {
         let dir = nav_dir.get();
         let leaving = is_leaving.get();
         let entering = is_entering.get();
+        let in_pg = in_playground.get();
+        let pg_tr = pg_transition.get();
+
+        if p == PageId::Portfolio {
+            if in_pg {
+                return if pg_tr == "to-playground" {
+                    "page is-leaving-left".to_string()
+                } else {
+                    "page".to_string()
+                };
+            }
+            if cur == PageId::Portfolio && pg_tr == "to-portfolio" {
+                return "page is-active is-entering-left".to_string();
+            }
+        }
+
+        if in_pg {
+            return "page".to_string();
+        }
+
         if cur == p {
             if prev != p && entering {
                 format!("page is-active {}", if dir == "down" { "is-entering-down" } else { "is-entering-up" })
@@ -414,22 +580,79 @@ pub fn App() -> impl IntoView {
         }
     };
 
+    let playground_class = move || -> String {
+        let in_pg = in_playground.get();
+        let pg_tr = pg_transition.get();
+        if in_pg {
+            if pg_tr == "to-playground" {
+                "page is-active is-entering-right".to_string()
+            } else {
+                "page is-active".to_string()
+            }
+        } else if pg_tr == "to-portfolio" {
+            "page is-leaving-right".to_string()
+        } else {
+            "page".to_string()
+        }
+    };
+
     view! {
         <canvas class="dot-canvas" id="dotCanvas" aria-hidden="true"></canvas>
-        <div class="panels-layer" id="panelsLayer" aria-hidden="true"></div>
+        <div
+            class="panels-layer"
+            class:is-hidden=move || in_playground.get()
+            id="panelsLayer"
+            aria-hidden="true"
+        ></div>
 
-        <div class="site">
+        <div class=move || if in_playground.get() { "site in-playground" } else { "site" }>
             <header class="corner-bar">
+                <div class="mobile-top-left">
+                    {move || if in_playground.get() {
+                        view! {
+                            <button
+                                type="button"
+                                class="mobile-back-btn"
+                                id="mobileExitPlaygroundBtn"
+                                aria-label="Back to Portfolio"
+                                on:click=move |_| close_playground()
+                            >
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="19" y1="12" x2="5" y2="12" />
+                                    <polyline points="12 19 5 12 12 5" />
+                                </svg>
+                                <span>"Portfolio"</span>
+                            </button>
+                        }.into_any()
+                    } else {
+                        let page = current_page.get();
+                        let idx = format!("0{}", page.index() + 1);
+                        let lbl = page.label();
+                        view! {
+                            <span class="mobile-page-pill" aria-live="polite">
+                                <span class="mobile-page-dot" aria-hidden="true"></span>
+                                <span class="mobile-page-num">{idx}</span>
+                                <span class="mobile-page-name">{lbl}</span>
+                            </span>
+                        }.into_any()
+                    }}
+                </div>
                 <button
                     class="cmd-trigger"
                     type="button"
                     id="openCmdBtn"
-                    aria-label="Open menu (Ctrl+K)"
-                    title="Menu (Ctrl+K)"
+                    aria-label="Open menu"
+                    title="Menu"
                     on:click=move |_| {
-                        set_cmd_query.set(String::new());
-                        set_cmd_idx.set(0);
                         open_menu_morph();
+                    }
+                    on:contextmenu=move |e: MouseEvent| {
+                        e.prevent_default();
+                        e.stop_propagation();
+                        if !in_playground.get_untracked() && active_demo.get_untracked().is_none() {
+                            let shift = e.shift_key();
+                            ctrl.with_value(|c| on_menu_contextmenu(c.clone(), shift));
+                        }
                     }
                 >
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
@@ -440,7 +663,12 @@ pub fn App() -> impl IntoView {
                 </button>
             </header>
 
-            <nav class="spine-nav" id="spineNav" aria-label="Sections">
+            <nav
+                class=move || if in_playground.get() { "spine-nav is-hidden" } else { "spine-nav" }
+                id="spineNav"
+                aria-label="Sections"
+                aria-hidden=move || in_playground.get().then_some("true")
+            >
                 <button
                     class="nav-tab"
                     type="button"
@@ -448,7 +676,9 @@ pub fn App() -> impl IntoView {
                     aria-current=move || (current_page.get() == PageId::Home).then_some("page")
                     on:click=move |_| navigate(PageId::Home, None)
                 >
-                    <span class="nav-tick" aria-hidden="true"></span>"Home"
+                    <span class="nav-m-icon" aria-hidden="true" inner_html=mobile_tab_icon(PageId::Home)></span>
+                    <span class="nav-tick" aria-hidden="true"></span>
+                    <span class="nav-label">"Home"</span>
                 </button>
                 <button
                     class="nav-tab"
@@ -457,7 +687,9 @@ pub fn App() -> impl IntoView {
                     aria-current=move || (current_page.get() == PageId::Focus).then_some("page")
                     on:click=move |_| navigate(PageId::Focus, None)
                 >
-                    <span class="nav-tick" aria-hidden="true"></span>"Focus"
+                    <span class="nav-m-icon" aria-hidden="true" inner_html=mobile_tab_icon(PageId::Focus)></span>
+                    <span class="nav-tick" aria-hidden="true"></span>
+                    <span class="nav-label">"Focus"</span>
                 </button>
                 <button
                     class="nav-tab"
@@ -466,7 +698,9 @@ pub fn App() -> impl IntoView {
                     aria-current=move || (current_page.get() == PageId::Toolbox).then_some("page")
                     on:click=move |_| navigate(PageId::Toolbox, None)
                 >
-                    <span class="nav-tick" aria-hidden="true"></span>"Toolbox"
+                    <span class="nav-m-icon" aria-hidden="true" inner_html=mobile_tab_icon(PageId::Toolbox)></span>
+                    <span class="nav-tick" aria-hidden="true"></span>
+                    <span class="nav-label">"Toolbox"</span>
                 </button>
                 <button
                     class="nav-tab"
@@ -475,7 +709,9 @@ pub fn App() -> impl IntoView {
                     aria-current=move || (current_page.get() == PageId::Activity).then_some("page")
                     on:click=move |_| navigate(PageId::Activity, None)
                 >
-                    <span class="nav-tick" aria-hidden="true"></span>"Activity"
+                    <span class="nav-m-icon" aria-hidden="true" inner_html=mobile_tab_icon(PageId::Activity)></span>
+                    <span class="nav-tick" aria-hidden="true"></span>
+                    <span class="nav-label">"Activity"</span>
                 </button>
                 <span class="nav-divider" aria-hidden="true"></span>
                 <button
@@ -485,7 +721,9 @@ pub fn App() -> impl IntoView {
                     aria-current=move || (current_page.get() == PageId::Portfolio).then_some("page")
                     on:click=move |_| navigate(PageId::Portfolio, None)
                 >
-                    <span class="nav-tick" aria-hidden="true"></span>"Portfolio"
+                    <span class="nav-m-icon" aria-hidden="true" inner_html=mobile_tab_icon(PageId::Portfolio)></span>
+                    <span class="nav-tick" aria-hidden="true"></span>
+                    <span class="nav-label">"Portfolio"</span>
                     <span class="nav-special-dot" aria-hidden="true"></span>
                 </button>
             </nav>
@@ -508,14 +746,14 @@ pub fn App() -> impl IntoView {
 
                             <div class="hero-copy">
                                 <div class="hero-head-row">
-                                    <h1 class="hero-name">{NAME}</h1>
+                                    <h1 class="hero-name">{kinetic_chars(NAME)}</h1>
                                     <span class="hero-handle">{HANDLE}</span>
                                 </div>
-                                <p class="hero-role">{ROLE}</p>
-                                <p class="hero-bio">{BIO}</p>
+                                <p class="hero-role"><span class="mg-mask"><span class="mg-line">{ROLE}</span></span></p>
+                                <p class="hero-bio"><span class="mg-mask"><span class="mg-line">{BIO}</span></span></p>
                                 <div class="interest-strip" aria-label="Interests">
-                                    {CHIPS.iter().map(|c| view! {
-                                        <span class="interest-item" data-tone=c.tone>
+                                    {CHIPS.iter().enumerate().map(|(i, c)| view! {
+                                        <span class="interest-item" data-tone=c.tone style=format!("--mg-i: {i};")>
                                             <span class="interest-dot" aria-hidden="true"></span>
                                             {c.label}
                                         </span>
@@ -524,11 +762,38 @@ pub fn App() -> impl IntoView {
                                 <p class="lang-strip" aria-label="Spoken languages">
                                     {SPOKEN_LANGUAGES.iter().enumerate().map(|(i, lang)| view! {
                                         <span>{if i > 0 { " · " } else { "" }}</span>
-                                        <span class="lang-item">{*lang}</span>
+                                        <span class="lang-item" style=format!("--mg-i: {i};")>{*lang}</span>
                                     }).collect_view()}
                                 </p>
                             </div>
                         </div>
+
+                        <nav class="mobile-home-links" aria-label="Quick links">
+                            {SOCIALS.iter().map(|s| {
+                                let url = s.url;
+                                let is_email = s.id == "email";
+                                let toast_fn = show_toast.clone();
+                                view! {
+                                    <button
+                                        type="button"
+                                        class="m-link-pill"
+                                        aria-label=s.label
+                                        on:click=move |_| {
+                                            open_external(url);
+                                            if is_email {
+                                                if let Some(win) = web_sys::window() {
+                                                    let _ = win.navigator().clipboard().write_text(EMAIL);
+                                                }
+                                                toast_fn(&format!("Opening Gmail · {EMAIL} copied"));
+                                            }
+                                        }
+                                    >
+                                        <span class="foot-icon" inner_html=icon_svg(s.icon)></span>
+                                        <span>{s.label}</span>
+                                    </button>
+                                }
+                            }).collect_view()}
+                        </nav>
                     </div>
                 </section>
 
@@ -536,14 +801,14 @@ pub fn App() -> impl IntoView {
                 <section class=move || page_class(PageId::Focus) data-page="focus" aria-label="What I focus on">
                     <div class="subpage-stack">
                         <div class="subpage-head">
-                            <h1 class="subpage-title">"What I focus on"</h1>
-                            <p class="subpage-lead">"Three areas I keep returning to across product scoping, UX craft, and systems performance."</p>
+                            <h1 class="subpage-title">{kinetic_words("What I focus on")}</h1>
+                            <p class="subpage-lead"><span class="mg-mask"><span class="mg-line">"Three areas I keep returning to across product scoping, UX craft, and systems performance."</span></span></p>
                         </div>
                         <div class="focus-list">
-                            {FOCUS.iter().map(|f| view! {
-                                <article class="focus-row" data-tone=f.tone>
-                                    <span class="focus-num">{f.num}</span>
-                                    <h2 class="focus-title">{f.title}</h2>
+                            {FOCUS.iter().enumerate().map(|(i, f)| view! {
+                                <article class="focus-row" data-tone=f.tone style=format!("--mg-col: {i};")>
+                                    <span class="mg-mask"><span class="focus-num">{f.num}</span></span>
+                                    <h2 class="focus-title"><span class="mg-mask"><span class="mg-subline">{f.title}</span></span></h2>
                                     <p class="focus-detail">{f.detail}</p>
                                 </article>
                             }).collect_view()}
@@ -555,16 +820,16 @@ pub fn App() -> impl IntoView {
                 <section class=move || page_class(PageId::Toolbox) data-page="toolbox" aria-label="My toolbox">
                     <div class="subpage-stack">
                         <div class="subpage-head">
-                            <h1 class="subpage-title">"My toolbox"</h1>
-                            <p class="subpage-lead">"Editors, languages, and frameworks I reach for every day."</p>
+                            <h1 class="subpage-title">{kinetic_words("My toolbox")}</h1>
+                            <p class="subpage-lead"><span class="mg-mask"><span class="mg-line">"Editors, languages, and frameworks I reach for every day."</span></span></p>
                         </div>
                         <div class="toolbox-rows">
-                            {TOOLBOX.iter().map(|g| view! {
-                                <section class="tool-section">
+                            {TOOLBOX.iter().enumerate().map(|(gi, g)| view! {
+                                <section class="tool-section" style=format!("--mg-col: {gi};")>
                                     <h2 class="tool-section-label">{g.title}</h2>
                                     <div class="tool-chips">
-                                        {g.items.iter().map(|item| view! {
-                                            <span class="tool-chip">
+                                        {g.items.iter().enumerate().map(|(ii, item)| view! {
+                                            <span class="tool-chip" style=format!("--mg-row: {ii};")>
                                                 <span class="tool-icon" inner_html=icon_svg(item.icon)></span>
                                                 <span>{item.label}</span>
                                             </span>
@@ -580,8 +845,8 @@ pub fn App() -> impl IntoView {
                 <section class=move || page_class(PageId::Activity) data-page="activity" aria-label="Activity">
                     <div class="subpage-stack">
                         <div class="subpage-head">
-                            <h1 class="subpage-title">"Activity"</h1>
-                            <p class="subpage-lead">"What I'm listening to, up to, and shipping lately."</p>
+                            <h1 class="subpage-title">{kinetic_chars("Activity")}</h1>
+                            <p class="subpage-lead"><span class="mg-mask"><span class="mg-line">"What I'm listening to, up to, and shipping lately."</span></span></p>
                         </div>
                         <div class="activity-sections">
                             <div class="presence-split">
@@ -674,9 +939,9 @@ pub fn App() -> impl IntoView {
                                         <div class="cal-weekdays" aria-hidden="true">
                                             <span>"S"</span><span>"M"</span><span>"T"</span><span>"W"</span><span>"T"</span><span>"F"</span><span>"S"</span>
                                         </div>
-                                        <div class="cal-cells" id="calCells" role="list" on:mouseleave=move |_| set_cal_readout.set("Hover a day".to_string())>
-                                            {CONTRIBUTION_DAYS.iter().map(|opt| match opt {
-                                                None => view! { <div class="cal-cell is-empty"></div> }.into_any(),
+                                        <div class="cal-cells" id="calCells" role="list" on:mouseleave=move |_| set_cal_readout.set(default_cal_prompt().to_string())>
+                                            {CONTRIBUTION_DAYS.iter().enumerate().map(|(ci, opt)| match opt {
+                                                None => view! { <div class="cal-cell is-empty" style=format!("--mg-i: {ci};")></div> }.into_any(),
                                                 Some(d) => {
                                                     let lvl = if d.count == 0 { "0" } else if d.count <= 3 { "1" } else if d.count <= 8 { "2" } else { "3" };
                                                     let label = format!(
@@ -695,6 +960,7 @@ pub fn App() -> impl IntoView {
                                                             type="button"
                                                             class=cls
                                                             data-level=lvl
+                                                            style=format!("--mg-i: {ci};")
                                                             title=label.clone()
                                                             aria-label=label
                                                             on:mouseenter=move |_| set_cal_readout.set(l1.clone())
@@ -717,19 +983,83 @@ pub fn App() -> impl IntoView {
                 // PORTFOLIO
                 <section class=move || page_class(PageId::Portfolio) data-page="portfolio" aria-label="Portfolio">
                     <div class="subpage-stack">
-                        <div class="subpage-head">
-                            <h1 class="subpage-title">"Portfolio"</h1>
+                        <div class="porto-head-row">
+                            <div class="subpage-head">
+                                <h1 class="subpage-title">{kinetic_chars("Portfolio")}</h1>
+                            </div>
+                            <button
+                                type="button"
+                                class="pg-enter-btn"
+                                id="enterPlaygroundBtn"
+                                aria-label="Open Playground"
+                                on:click=move |_| open_playground()
+                            >
+                                <span class="pg-enter-copy">
+                                    <span class="pg-enter-label">"Playground"</span>
+                                    <span class="pg-enter-meta">"4 interactive motion demos"</span>
+                                </span>
+                                <span class="pg-arrow-kbd" aria-hidden="true">"→"</span>
+                            </button>
                         </div>
                         <div class="porto-placeholder" role="region" aria-label="Portfolio placeholder">
                             <p class="porto-coming">
-                                "Coming soon"<span class="coming-dots" aria-hidden="true"><span>"."</span><span>"."</span><span>"."</span></span>
+                                <span class="mg-mask"><span class="mg-line">"Coming soon"</span></span><span class="coming-dots" aria-hidden="true"><span>"."</span><span>"."</span><span>"."</span></span>
                             </p>
+                        </div>
+                    </div>
+                </section>
+
+                // PLAYGROUND (FULL-SCREEN HORIZONTAL BRANCH FROM PORTFOLIO)
+                <section class=playground_class data-page="playground" aria-label="Playground">
+                    <div class="subpage-stack">
+                        <div class="subpage-head">
+                            <h1 class="subpage-title">{kinetic_chars("Playground")}</h1>
+                            <p class="subpage-lead"><span class="mg-mask"><span class="mg-line">"Interactive motion studies & Rust/WASM physics."</span></span></p>
+                        </div>
+                        <div class="pg-grid" role="region" aria-label="Motion experiments">
+                            {DemoId::ALL.into_iter().enumerate().map(|(i, demo)| view! {
+                                <button
+                                    type="button"
+                                    class="pg-card"
+                                    data-demo=demo.num()
+                                    style=format!("--mg-i: {i};")
+                                    on:click=move |_| open_demo(demo)
+                                >
+                                    <div class="pg-card-head">
+                                        <span class="pg-card-num">{demo.num()}</span>
+                                        <span class="pg-card-open" aria-hidden="true">"↗"</span>
+                                    </div>
+                                    <div class="pg-card-visual" aria-hidden="true" inner_html=demo.preview_svg()></div>
+                                    <div class="pg-card-foot">
+                                        <h2 class="pg-card-title">{demo.title()}</h2>
+                                        <p class="pg-card-desc">
+                                            <span class="pg-desc-full">{demo.subtitle()}</span>
+                                            <span class="pg-desc-short">{demo.short_subtitle()}</span>
+                                        </p>
+                                    </div>
+                                </button>
+                            }).collect_view()}
                         </div>
                     </div>
                 </section>
             </main>
 
-            <footer class="footbar">
+            // Left-edge vertical rounded rectangle arrow button when inside Playground
+            <button
+                type="button"
+                class=move || if in_playground.get() && active_demo.get().is_none() { "pg-edge-btn is-visible" } else { "pg-edge-btn" }
+                id="exitPlaygroundBtn"
+                aria-label="Back to Portfolio (Left arrow)"
+                title="Back to Portfolio (←)"
+                on:click=move |_| close_playground()
+            >
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="19" y1="12" x2="5" y2="12" />
+                    <polyline points="12 19 5 12 12 5" />
+                </svg>
+            </button>
+
+            <footer class=move || if in_playground.get() { "footbar is-hidden" } else { "footbar" }>
                 <nav class="foot-links" aria-label="Social links">
                     {SOCIALS.iter().filter(|s| s.id != "email" && s.id != "discord").map(|s| {
                         let url = s.url;
@@ -782,6 +1112,217 @@ pub fn App() -> impl IntoView {
             </footer>
         </div>
 
+        // Full-screen interactive motion demo overlay (outside .site so it owns top z-index & pointer events)
+        <Show when=move || active_demo.get().is_some()>
+            {move || {
+                let demo = active_demo.get().unwrap_or(DemoId::KineticType);
+                view! {
+                    <div
+                        class=move || if demo_closing.get() { "demo-fullscreen is-closing" } else { "demo-fullscreen" }
+                        id="demoFullscreen"
+                        role="region"
+                        aria-label=demo.title()
+                    >
+                        <canvas class="demo-canvas" id="demoCanvas"></canvas>
+
+                        <div class="demo-topbar">
+                            <button
+                                type="button"
+                                class="demo-back-btn"
+                                id="demoBackBtn"
+                                aria-label="Back to Playground (Escape)"
+                                on:click=move |_| close_demo()
+                            >
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="19" y1="12" x2="5" y2="12" />
+                                    <polyline points="12 19 5 12 12 5" />
+                                </svg>
+                                <span>"Back"</span>
+                                <kbd class="demo-esc-kbd">"ESC"</kbd>
+                            </button>
+
+                            <div class="demo-badge">
+                                <span class="demo-badge-num">{demo.num()}</span>
+                                <span class="demo-badge-title">{demo.title()}</span>
+                            </div>
+                        </div>
+
+                        <div class="demo-hud" role="toolbar" aria-label="Demo controls">
+                            {match demo {
+                                DemoId::KineticType => view! {
+                                    <input
+                                        type="text"
+                                        class="demo-hud-input"
+                                        id="demoWordInput"
+                                        maxlength="10"
+                                        aria-label="Type word"
+                                        placeholder="SUWS"
+                                        prop:value=move || demo_word.get()
+                                        on:input=move |e| {
+                                            let val = event_target_value(&e);
+                                            set_demo_word.set(val.clone());
+                                            demo_ctrl.with_value(|slot| {
+                                                if let Some(st) = slot {
+                                                    let mut s = st.borrow_mut();
+                                                    s.word = val;
+                                                    s.word_dirty = true;
+                                                }
+                                            });
+                                        }
+                                    />
+                                    <button
+                                        type="button"
+                                        class="demo-hud-btn"
+                                        on:click=move |_| {
+                                            demo_ctrl.with_value(|slot| {
+                                                if let Some(st) = slot {
+                                                    let mut s = st.borrow_mut();
+                                                    s.blast_seq = s.blast_seq.wrapping_add(1);
+                                                }
+                                            });
+                                        }
+                                    >
+                                        "Blast"
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class=move || if demo_snappy.get() { "demo-hud-btn is-on" } else { "demo-hud-btn" }
+                                        on:click=move |_| {
+                                            let next = !demo_snappy.get_untracked();
+                                            set_demo_snappy.set(next);
+                                            demo_ctrl.with_value(|slot| {
+                                                if let Some(st) = slot {
+                                                    st.borrow_mut().spring_snappy = next;
+                                                }
+                                            });
+                                        }
+                                    >
+                                        {move || if demo_snappy.get() { "Spring: Snappy" } else { "Spring: Soft" }}
+                                    </button>
+                                }.into_any(),
+                                DemoId::CurveLab => view! {
+                                    {[
+                                        (0_u8, "Expo Out"),
+                                        (1_u8, "Whip Snap"),
+                                        (2_u8, "Spring"),
+                                        (3_u8, "Bounce"),
+                                    ].into_iter().map(|(idx, label)| view! {
+                                        <button
+                                            type="button"
+                                            class=move || if demo_preset.get() == idx { "demo-hud-btn is-on" } else { "demo-hud-btn" }
+                                            on:click=move |_| {
+                                                set_demo_preset.set(idx);
+                                                demo_ctrl.with_value(|slot| {
+                                                    if let Some(st) = slot {
+                                                        let mut s = st.borrow_mut();
+                                                        s.curve_preset = idx;
+                                                        s.replay_seq = s.replay_seq.wrapping_add(1);
+                                                    }
+                                                });
+                                            }
+                                        >
+                                            {label}
+                                        </button>
+                                    }).collect_view()}
+                                    <button
+                                        type="button"
+                                        class="demo-hud-btn"
+                                        on:click=move |_| {
+                                            demo_ctrl.with_value(|slot| {
+                                                if let Some(st) = slot {
+                                                    let mut s = st.borrow_mut();
+                                                    s.replay_seq = s.replay_seq.wrapping_add(1);
+                                                }
+                                            });
+                                        }
+                                    >
+                                        "Replay"
+                                    </button>
+                                }.into_any(),
+                                DemoId::VerletMesh => view! {
+                                    <button
+                                        type="button"
+                                        class=move || if demo_wind.get() { "demo-hud-btn is-on" } else { "demo-hud-btn" }
+                                        on:click=move |_| {
+                                            let next = !demo_wind.get_untracked();
+                                            set_demo_wind.set(next);
+                                            demo_ctrl.with_value(|slot| {
+                                                if let Some(st) = slot {
+                                                    st.borrow_mut().wind_on = next;
+                                                }
+                                            });
+                                        }
+                                    >
+                                        {move || if demo_wind.get() { "Wind: On" } else { "Wind: Off" }}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class=move || if demo_corners.get() { "demo-hud-btn is-on" } else { "demo-hud-btn" }
+                                        on:click=move |_| {
+                                            let next = !demo_corners.get_untracked();
+                                            set_demo_corners.set(next);
+                                            demo_ctrl.with_value(|slot| {
+                                                if let Some(st) = slot {
+                                                    st.borrow_mut().pin_corners_only = next;
+                                                }
+                                            });
+                                        }
+                                    >
+                                        {move || if demo_corners.get() { "Pins: 3-Pt" } else { "Pins: Top" }}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="demo-hud-btn"
+                                        on:click=move |_| {
+                                            demo_ctrl.with_value(|slot| {
+                                                if let Some(st) = slot {
+                                                    let mut s = st.borrow_mut();
+                                                    s.reset_seq = s.reset_seq.wrapping_add(1);
+                                                }
+                                            });
+                                        }
+                                    >
+                                        "Reset"
+                                    </button>
+                                }.into_any(),
+                                DemoId::BoidsSwarm => view! {
+                                    <button
+                                        type="button"
+                                        class=move || if demo_repel.get() { "demo-hud-btn is-on" } else { "demo-hud-btn" }
+                                        on:click=move |_| {
+                                            let next = !demo_repel.get_untracked();
+                                            set_demo_repel.set(next);
+                                            demo_ctrl.with_value(|slot| {
+                                                if let Some(st) = slot {
+                                                    st.borrow_mut().repel_mode = next;
+                                                }
+                                            });
+                                        }
+                                    >
+                                        {move || if demo_repel.get() { "Mode: Repel" } else { "Mode: Attract" }}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="demo-hud-btn"
+                                        on:click=move |_| {
+                                            demo_ctrl.with_value(|slot| {
+                                                if let Some(st) = slot {
+                                                    let mut s = st.borrow_mut();
+                                                    s.scatter_seq = s.scatter_seq.wrapping_add(1);
+                                                }
+                                            });
+                                        }
+                                    >
+                                        "Scatter"
+                                    </button>
+                                }.into_any(),
+                            }}
+                        </div>
+                    </div>
+                }
+            }}
+        </Show>
+
         <dialog
             class="cmd-dialog"
             id="cmdDialog"
@@ -811,9 +1352,11 @@ pub fn App() -> impl IntoView {
                             class="cmd-close"
                             type="button"
                             id="cmdCloseBtn"
+                            aria-label="Close menu"
                             on:click=move |_| close_menu_morph(None)
                         >
-                            "ESC"
+                            <span class="kbd-desktop">"ESC"</span>
+                            <span class="lbl-mobile">"Close"</span>
                         </button>
                     </div>
 
@@ -935,7 +1478,7 @@ pub fn App() -> impl IntoView {
                 aria-label="Close full screen view"
                 on:click=move |_| close_dialog_flip("lightboxDialog", "lightboxImg", "avatarBtn", true, None)
             >
-                "Close · Esc"
+                "Close"<span class="kbd-desktop">" · Esc"</span>
             </button>
             <div class="lightbox-stage">
                 <img class="lightbox-img" id="lightboxImg" src=AVATAR alt=format!("{NAME} profile picture full screen") />
