@@ -1,12 +1,9 @@
-use wasm_bindgen::prelude::*;
-
 struct Ripple {
     x: f32,
     y: f32,
     t0: f64,
 }
 
-#[wasm_bindgen]
 pub struct DotField {
     width: f32,
     height: f32,
@@ -18,13 +15,11 @@ pub struct DotField {
     out_buf: Vec<f32>,
 }
 
-#[wasm_bindgen]
 impl DotField {
-    #[wasm_bindgen(constructor)]
-    pub fn new(width: f32, height: f32, gap: f32) -> DotField {
-        DotField {
-            width,
-            height,
+    pub fn new(width: f32, height: f32, gap: f32) -> Self {
+        Self {
+            width: width.max(1.0),
+            height: height.max(1.0),
             gap: gap.max(12.0),
             pointer_x: -999.0,
             pointer_y: -999.0,
@@ -54,9 +49,7 @@ impl DotField {
 
     /// Computes all visible dot-matrix dots packed as
     /// [x, y, radius, alpha, pink_mix] (5 floats per dot).
-    /// pink_mix = 0.0 -> pure black (#0F0F0F)
-    /// pink_mix = 1.0 -> vibrant rose-pink (#E11D48)
-    pub fn compute_frame(&mut self, now_ms: f64, _reduced_motion: bool) -> Vec<f32> {
+    pub fn compute_frame(&mut self, now_ms: f64) -> &[f32] {
         self.ripples.retain(|r| now_ms - r.t0 <= 1750.0);
 
         let w = self.width;
@@ -80,7 +73,6 @@ impl DotField {
                 let mut r = 1.25_f32;
                 let mut pink_mix = 0.0_f32;
 
-                // Hover: crisp pure black dots (pink_mix stays 0.0)
                 if self.pointer_active {
                     let dx = x - self.pointer_x;
                     let dy = y - self.pointer_y;
@@ -93,7 +85,6 @@ impl DotField {
                     }
                 }
 
-                // Click ripple: starts black at click impact, transitions smoothly to pink
                 for rp in &self.ripples {
                     let age = ((now_ms - rp.t0) / 1000.0) as f32;
                     let wave_r = age * 430.0;
@@ -105,7 +96,6 @@ impl DotField {
                     if band > 0.03 {
                         r += band * 2.4;
                         alpha = (alpha + band * 0.82).min(0.98);
-                        // Smooth black -> pink progression as ripple expands outward
                         let t = (age / 0.65).clamp(0.0, 1.0);
                         let ease = t * t * (3.0 - 2.0 * t);
                         pink_mix = pink_mix.max(ease * (0.35 + 0.65 * band).min(1.0));
@@ -122,51 +112,41 @@ impl DotField {
             y += gap;
         }
 
-        self.out_buf.clone()
+        &self.out_buf
     }
 }
 
-/// Fuzzy subsequence scorer for the Ctrl+K command palette.
-/// Returns [score, idx0, idx1, ...] on match, or empty Vec on no match.
-#[wasm_bindgen]
-pub fn fuzzy_match(text: &str, query: &str) -> Vec<i32> {
+pub fn fuzzy_match(text: &str, query: &str) -> Option<(i32, Vec<usize>)> {
     let q_trim = query.trim();
     if q_trim.is_empty() {
-        return vec![1];
+        return Some((1, Vec::new()));
     }
     let t_chars: Vec<char> = text.to_lowercase().chars().collect();
     let q_chars: Vec<char> = q_trim.to_lowercase().chars().collect();
 
-    let mut indices: Vec<i32> = Vec::with_capacity(q_chars.len());
+    let mut indices = Vec::with_capacity(q_chars.len());
     let mut qi = 0usize;
     let mut score: i32 = 100;
-    let mut prev: i32 = -2;
+    let mut prev: isize = -2;
 
     for (ti, &tc) in t_chars.iter().enumerate() {
         if qi < q_chars.len() && tc == q_chars[qi] {
-            let idx = ti as i32;
+            let idx = ti as isize;
             if idx == prev + 1 {
                 score += 14;
             }
             if ti == 0 || matches!(t_chars[ti - 1], ' ' | '-' | '_' | '/' | '@') {
                 score += 12;
             }
-            indices.push(idx);
+            indices.push(ti);
             prev = idx;
             qi += 1;
         }
     }
 
     if qi != q_chars.len() {
-        return Vec::new();
+        return None;
     }
-
-    if let (Some(&first), Some(&last)) = (indices.first(), indices.last()) {
-        score -= (last - first) - (q_chars.len() as i32 - 1);
-    }
-
-    let mut res = Vec::with_capacity(indices.len() + 1);
-    res.push(score);
-    res.extend(indices);
-    res
+    score -= (t_chars.len() as i32 - q_chars.len() as i32).max(0);
+    Some((score, indices))
 }

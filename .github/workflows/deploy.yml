@@ -19,15 +19,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          version: 10
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: "pnpm"
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec vite build
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@trunk
+      - run: trunk build --release
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

@@ -1,5 +1,4 @@
-node_modules/
 dist/
-crates/suws-wasm/target/
+target/
 .DS_Store
 *.log
