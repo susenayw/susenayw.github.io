@@ -789,7 +789,7 @@ pub fn App() -> impl IntoView {
                                         }
                                     >
                                         <span class="foot-icon" inner_html=icon_svg(s.icon)></span>
-                                        <span>{s.label}</span>
+                                        {(s.id != "x").then(|| view! { <span>{s.label}</span> })}
                                     </button>
                                 }
                             }).collect_view()}
@@ -867,6 +867,11 @@ pub fn App() -> impl IntoView {
                                             class=move || if spotify.get().art_url.is_empty() { "spotify-art is-empty" } else { "spotify-art" }
                                             src=move || spotify.get().art_url
                                             alt=move || format!("{} cover", spotify.get().title)
+                                            on:error=move |e| {
+                                                if let Some(el) = e.target().and_then(|t| t.dyn_into::<Element>().ok()) {
+                                                    let _ = el.class_list().add_1("is-empty");
+                                                }
+                                            }
                                         />
                                         <div class="spotify-meta">
                                             <span class="spotify-track">{move || spotify.get().title}</span>
@@ -896,6 +901,11 @@ pub fn App() -> impl IntoView {
                                             class=move || if discord.get().avatar_url.is_empty() { "spotify-art is-empty" } else { "spotify-art" }
                                             src=move || discord.get().avatar_url
                                             alt="Discord avatar"
+                                            on:error=move |e| {
+                                                if let Some(el) = e.target().and_then(|t| t.dyn_into::<Element>().ok()) {
+                                                    let _ = el.class_list().add_1("is-empty");
+                                                }
+                                            }
                                         />
                                         <div class="spotify-meta">
                                             <span class="spotify-track">{move || discord.get().name}</span>

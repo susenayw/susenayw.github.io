@@ -257,6 +257,7 @@ pub async fn fetch_presence() -> (Option<DiscordState>, Option<SpotifyState>) {
                 .find(|i| matches!(i.size.as_deref(), Some("large" | "extralarge")))
                 .or_else(|| track.image.last())
                 .and_then(|i| i.text.clone())
+                .filter(|u| !u.is_empty() && !u.contains("2a96cbd8b46e442fc41c2b86b821562f"))
                 .unwrap_or_default();
             let href = track
                 .url
