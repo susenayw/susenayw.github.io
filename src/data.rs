@@ -89,12 +89,12 @@ pub const NAME: &str = "SUWS";
 pub const ALL_ASA_PANEL_COUNT: usize = 50;
 
 pub fn asa_panel_src(idx_1_based: usize) -> String {
-    format!("/images/panels/panel_{idx_1_based:02}.png")
+    format!("/images/panels/panel_{idx_1_based:02}.webp")
 }
 pub const HANDLE: &str = "@susenayw";
 pub const ROLE: &str = "Product & Systems Engineer";
 pub const BIO: &str = "Everything is urgent until I ignore it for an hour.";
-pub const AVATAR: &str = "/images/avatar.png";
+pub const AVATAR: &str = "/images/avatar.webp";
 pub const EMAIL: &str = "anesus666@gmail.com";
 pub const DISCORD_ID: &str = "691693077383086093";
 pub const LASTFM_USER: &str = "joealabama";
@@ -237,28 +237,28 @@ pub fn panels_for(page: PageId) -> &'static [SpreadPanel] {
     match page {
         PageId::Home => &[
             SpreadPanel {
-                src: "/images/panels/panel_31.png",
+                src: "/images/panels/panel_31.webp",
                 alt: "Manga cutout 31",
                 style: "top: 72px; right: 12vw; width: clamp(92px, 10vw, 146px);",
                 rotate: 3.5,
                 depth: 18.0,
             },
             SpreadPanel {
-                src: "/images/panels/panel_06.png",
+                src: "/images/panels/panel_06.webp",
                 alt: "Manga cutout 06",
                 style: "top: 196px; right: 23vw; width: clamp(92px, 10.5vw, 152px);",
                 rotate: -2.8,
                 depth: 12.0,
             },
             SpreadPanel {
-                src: "/images/panels/panel_48.png",
+                src: "/images/panels/panel_48.webp",
                 alt: "Manga cutout 48",
                 style: "bottom: 66px; right: 12.5vw; width: clamp(90px, 9.5vw, 138px);",
                 rotate: 2.2,
                 depth: 22.0,
             },
             SpreadPanel {
-                src: "/images/panels/panel_26.png",
+                src: "/images/panels/panel_26.webp",
                 alt: "Manga cutout 26",
                 style: "bottom: 84px; right: 24vw; width: clamp(82px, 8.5vw, 122px);",
                 rotate: -4.0,
@@ -267,21 +267,21 @@ pub fn panels_for(page: PageId) -> &'static [SpreadPanel] {
         ],
         PageId::Focus => &[
             SpreadPanel {
-                src: "/images/panels/panel_13.png",
+                src: "/images/panels/panel_13.webp",
                 alt: "Manga cutout 13",
                 style: "top: 68px; right: 12vw; width: clamp(90px, 10vw, 148px);",
                 rotate: 2.8,
                 depth: 16.0,
             },
             SpreadPanel {
-                src: "/images/panels/panel_35.png",
+                src: "/images/panels/panel_35.webp",
                 alt: "Manga cutout 35",
                 style: "top: 112px; right: 24vw; width: clamp(74px, 7.6vw, 112px);",
                 rotate: -2.1,
                 depth: 12.0,
             },
             SpreadPanel {
-                src: "/images/panels/panel_07.png",
+                src: "/images/panels/panel_07.webp",
                 alt: "Manga cutout 07",
                 style: "bottom: 64px; right: 13vw; width: clamp(74px, 7.8vw, 112px);",
                 rotate: -3.2,
@@ -290,21 +290,21 @@ pub fn panels_for(page: PageId) -> &'static [SpreadPanel] {
         ],
         PageId::Toolbox => &[
             SpreadPanel {
-                src: "/images/panels/panel_14.png",
+                src: "/images/panels/panel_14.webp",
                 alt: "Manga cutout 14",
                 style: "top: 68px; right: 3.5vw; width: clamp(86px, 9vw, 134px);",
                 rotate: 3.0,
                 depth: 18.0,
             },
             SpreadPanel {
-                src: "/images/panels/panel_40.png",
+                src: "/images/panels/panel_40.webp",
                 alt: "Manga cutout 40",
                 style: "top: 94px; right: 16vw; width: clamp(82px, 8.5vw, 126px);",
                 rotate: -3.4,
                 depth: 15.0,
             },
             SpreadPanel {
-                src: "/images/panels/panel_19.png",
+                src: "/images/panels/panel_19.webp",
                 alt: "Manga cutout 19",
                 style: "bottom: 58px; right: 3vw; width: clamp(74px, 7.6vw, 110px);",
                 rotate: 2.0,
@@ -313,14 +313,14 @@ pub fn panels_for(page: PageId) -> &'static [SpreadPanel] {
         ],
         PageId::Activity => &[
             SpreadPanel {
-                src: "/images/panels/panel_01.png",
+                src: "/images/panels/panel_01.webp",
                 alt: "Manga cutout 01",
                 style: "top: 68px; right: 3vw; width: clamp(82px, 9vw, 130px);",
                 rotate: -2.5,
                 depth: 17.0,
             },
             SpreadPanel {
-                src: "/images/panels/panel_50.png",
+                src: "/images/panels/panel_50.webp",
                 alt: "Manga cutout 50",
                 style: "bottom: 56px; right: 2.8vw; width: clamp(72px, 7.5vw, 108px);",
                 rotate: 3.6,
