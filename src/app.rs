@@ -2,13 +2,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use leptos::prelude::*;
-use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
+use wasm_bindgen::closure::Closure;
 use web_sys::{Element, HtmlDialogElement, KeyboardEvent, MouseEvent, WheelEvent};
 
 use crate::data::{
-    AVATAR, BIO, CHIPS, CONTRIBUTION_DAYS, EMAIL, FOCUS, HANDLE, NAME, ROLE, SOCIALS,
-    SPOKEN_LANGUAGES, STATS_CONTRIBUTIONS, STATS_FOLLOWERS, STATS_REPOS, TOOLBOX, PageId,
+    AVATAR, BIO, CHIPS, CONTRIBUTION_DAYS, EMAIL, FOCUS, HANDLE, NAME, PageId, ROLE, SOCIALS,
+    SPOKEN_LANGUAGES, STATS_CONTRIBUTIONS, STATS_FOLLOWERS, STATS_REPOS, TOOLBOX,
 };
 use crate::icons::icon_svg;
 use crate::motion::{
@@ -20,8 +20,16 @@ use crate::presence::{DiscordState, SpotifyState, fetch_presence};
 
 fn default_cal_prompt() -> &'static str {
     let is_mobile = web_sys::window().is_some_and(|w| {
-        let vw = w.inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(1280.0);
-        let vh = w.inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(800.0);
+        let vw = w
+            .inner_width()
+            .ok()
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1280.0);
+        let vh = w
+            .inner_height()
+            .ok()
+            .and_then(|v| v.as_f64())
+            .unwrap_or(800.0);
         let coarse = w
             .match_media("(pointer: coarse)")
             .ok()
@@ -29,16 +37,30 @@ fn default_cal_prompt() -> &'static str {
             .is_some_and(|m| m.matches());
         coarse || vw <= 680.0 || (vw <= 820.0 && vw / vh.max(1.0) <= 0.75)
     });
-    if is_mobile { "Tap a day" } else { "Hover a day" }
+    if is_mobile {
+        "Tap a day"
+    } else {
+        "Hover a day"
+    }
 }
 
 fn mobile_tab_icon(page: PageId) -> &'static str {
     match page {
-        PageId::Home => r##"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>"##,
-        PageId::Focus => r##"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>"##,
-        PageId::Toolbox => r##"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>"##,
-        PageId::Activity => r##"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 12 7.5 12 10.5 5 14 19 16.5 12 21 12"/></svg>"##,
-        PageId::Portfolio => r##"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 3 21 8.2 12 13.4 3 8.2 12 3"/><polyline points="3 13.5 12 18.7 21 13.5"/></svg>"##,
+        PageId::Home => {
+            r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>"#
+        }
+        PageId::Focus => {
+            r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>"#
+        }
+        PageId::Toolbox => {
+            r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>"#
+        }
+        PageId::Activity => {
+            r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 12 7.5 12 10.5 5 14 19 16.5 12 21 12"/></svg>"#
+        }
+        PageId::Portfolio => {
+            r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 3 21 8.2 12 13.4 3 8.2 12 3"/><polyline points="3 13.5 12 18.7 21 13.5"/></svg>"#
+        }
     }
 }
 
@@ -117,7 +139,12 @@ pub fn App() -> impl IntoView {
         .unwrap_or(800.0) as f32;
     let reduced0 = win_init.as_ref().is_some_and(prefers_reduced_motion);
 
-    let ctrl = StoredValue::new_local(Rc::new(RefCell::new(MotionController::new(w0, h0, reduced0, &initial_theme))));
+    let ctrl = StoredValue::new_local(Rc::new(RefCell::new(MotionController::new(
+        w0,
+        h0,
+        reduced0,
+        &initial_theme,
+    ))));
 
     let apply_theme = move |next: &str| {
         set_theme.set(next.to_string());
@@ -293,7 +320,11 @@ pub fn App() -> impl IntoView {
             return;
         }
         let dir = forced_dir.unwrap_or_else(|| {
-            if target.index() >= prev.index() { "down" } else { "up" }
+            if target.index() >= prev.index() {
+                "down"
+            } else {
+                "up"
+            }
         });
         set_prev_page.set(prev);
         set_nav_dir.set(dir);
@@ -376,7 +407,8 @@ pub fn App() -> impl IntoView {
         let on_ctx = Closure::<dyn FnMut(MouseEvent)>::new(|e: MouseEvent| {
             e.prevent_default();
         });
-        let _ = doc.add_event_listener_with_callback("contextmenu", on_ctx.as_ref().unchecked_ref());
+        let _ =
+            doc.add_event_listener_with_callback("contextmenu", on_ctx.as_ref().unchecked_ref());
         on_ctx.forget();
 
         // Click whitespace -> Rust dot-matrix pulse
@@ -384,10 +416,17 @@ pub fn App() -> impl IntoView {
             let skip = e
                 .target()
                 .and_then(|t| t.dyn_into::<Element>().ok())
-                .and_then(|el| el.closest("a, button, dialog, input, .manga-panel").ok().flatten())
+                .and_then(|el| {
+                    el.closest("a, button, dialog, input, .manga-panel")
+                        .ok()
+                        .flatten()
+                })
                 .is_some();
             if !skip {
-                ctrl.with_value(|c| c.borrow_mut().pulse(e.client_x() as f32, e.client_y() as f32));
+                ctrl.with_value(|c| {
+                    c.borrow_mut()
+                        .pulse(e.client_x() as f32, e.client_y() as f32)
+                });
             }
         });
         let _ = doc.add_event_listener_with_callback("click", on_click.as_ref().unchecked_ref());
@@ -401,7 +440,7 @@ pub fn App() -> impl IntoView {
                 let win = win.clone();
                 move |e: WheelEvent| {
                     e.prevent_default();
-                    let now = win.performance().map(|p| p.now()).unwrap_or(0.0);
+                    let now = win.performance().map_or(0.0, |p| p.now());
                     let mut la = last_at.borrow_mut();
                     let mut ac = accum.borrow_mut();
                     if now - *la < 75.0 {
@@ -479,7 +518,8 @@ pub fn App() -> impl IntoView {
                 }
             }
         });
-        let _ = win.add_event_listener_with_callback("keydown", on_keydown.as_ref().unchecked_ref());
+        let _ =
+            win.add_event_listener_with_callback("keydown", on_keydown.as_ref().unchecked_ref());
         on_keydown.forget();
 
         // Touch horizontal swipe between Portfolio <-> Playground
@@ -488,11 +528,13 @@ pub fn App() -> impl IntoView {
             let swipe_start = swipe_start.clone();
             move |e: web_sys::PointerEvent| {
                 if e.pointer_type() == "touch" {
-                    *swipe_start.borrow_mut() = Some((e.client_x() as f64, e.client_y() as f64));
+                    *swipe_start.borrow_mut() =
+                        Some((f64::from(e.client_x()), f64::from(e.client_y())));
                 }
             }
         });
-        let _ = win.add_event_listener_with_callback("pointerdown", on_pdown.as_ref().unchecked_ref());
+        let _ =
+            win.add_event_listener_with_callback("pointerdown", on_pdown.as_ref().unchecked_ref());
         on_pdown.forget();
 
         let on_pup = Closure::<dyn FnMut(web_sys::PointerEvent)>::new({
@@ -502,8 +544,8 @@ pub fn App() -> impl IntoView {
                     return;
                 }
                 if let Some((sx, sy)) = swipe_start.borrow_mut().take() {
-                    let dx = e.client_x() as f64 - sx;
-                    let dy = e.client_y() as f64 - sy;
+                    let dx = f64::from(e.client_x()) - sx;
+                    let dy = f64::from(e.client_y()) - sy;
                     if dx.abs() > 55.0 && dx.abs() > dy.abs() * 1.3 {
                         if dx < 0.0
                             && current_page.get_untracked() == PageId::Portfolio
@@ -569,12 +611,26 @@ pub fn App() -> impl IntoView {
 
         if cur == p {
             if prev != p && entering {
-                format!("page is-active {}", if dir == "down" { "is-entering-down" } else { "is-entering-up" })
+                format!(
+                    "page is-active {}",
+                    if dir == "down" {
+                        "is-entering-down"
+                    } else {
+                        "is-entering-up"
+                    }
+                )
             } else {
                 "page is-active".to_string()
             }
         } else if prev == p && leaving {
-            format!("page {}", if dir == "down" { "is-leaving-down" } else { "is-leaving-up" })
+            format!(
+                "page {}",
+                if dir == "down" {
+                    "is-leaving-down"
+                } else {
+                    "is-leaving-up"
+                }
+            )
         } else {
             "page".to_string()
         }
@@ -772,7 +828,7 @@ pub fn App() -> impl IntoView {
                             {SOCIALS.iter().map(|s| {
                                 let url = s.url;
                                 let is_email = s.id == "email";
-                                let toast_fn = show_toast.clone();
+                                let toast_fn = show_toast;
                                 view! {
                                     <button
                                         type="button"
@@ -1096,7 +1152,7 @@ pub fn App() -> impl IntoView {
                         {SOCIALS.iter().filter(|s| s.id == "email" || s.id == "discord").map(|s| {
                             let url = s.url;
                             let is_email = s.id == "email";
-                            let toast_fn = show_toast.clone();
+                            let toast_fn = show_toast;
                             view! {
                                 <button
                                     type="button"

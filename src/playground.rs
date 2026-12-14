@@ -1,8 +1,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
+use wasm_bindgen::closure::Closure;
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, MouseEvent, PointerEvent, Window};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -59,7 +59,8 @@ impl DemoId {
 
     pub fn preview_svg(self) -> &'static str {
         match self {
-            DemoId::KineticType => r##"<svg class="pg-svg pg-svg-type" viewBox="0 0 280 112" fill="none" xmlns="http://www.w3.org/2000/svg">
+            DemoId::KineticType => {
+                r#"<svg class="pg-svg pg-svg-type" viewBox="0 0 280 112" fill="none" xmlns="http://www.w3.org/2000/svg">
   <g class="pg-v-muted" fill="currentColor" opacity="0.28">
     <circle cx="36" cy="24" r="1.4"/><circle cx="52" cy="24" r="1.4"/><circle cx="68" cy="24" r="1.4"/>
     <circle cx="36" cy="88" r="1.4"/><circle cx="52" cy="88" r="1.4"/><circle cx="68" cy="88" r="1.4"/>
@@ -86,8 +87,10 @@ impl DemoId {
     <circle cx="212" cy="36" r="1.8" fill="var(--accent)" opacity="0.55"/>
     <circle cx="206" cy="79" r="1.8" fill="currentColor" opacity="0.35"/>
   </g>
-</svg>"##,
-            DemoId::CurveLab => r##"<svg class="pg-svg pg-svg-curve" viewBox="0 0 280 112" fill="none" xmlns="http://www.w3.org/2000/svg">
+</svg>"#
+            }
+            DemoId::CurveLab => {
+                r#"<svg class="pg-svg pg-svg-curve" viewBox="0 0 280 112" fill="none" xmlns="http://www.w3.org/2000/svg">
   <g stroke="currentColor" stroke-opacity="0.14" stroke-width="1">
     <line x1="36" y1="22" x2="244" y2="22"/>
     <line x1="36" y1="56" x2="244" y2="56"/>
@@ -108,8 +111,10 @@ impl DemoId {
   <circle cx="244" cy="22" r="3.5" fill="currentColor"/>
   <circle class="pg-v-dot" cx="116" cy="22" r="4.5" fill="var(--accent)"/>
   <circle class="pg-v-dot" cx="116" cy="22" r="9" stroke="var(--accent)" stroke-opacity="0.35" stroke-width="1.2"/>
-</svg>"##,
-            DemoId::VerletMesh => r##"<svg class="pg-svg pg-svg-mesh" viewBox="0 0 280 112" fill="none" xmlns="http://www.w3.org/2000/svg">
+</svg>"#
+            }
+            DemoId::VerletMesh => {
+                r#"<svg class="pg-svg pg-svg-mesh" viewBox="0 0 280 112" fill="none" xmlns="http://www.w3.org/2000/svg">
   <g stroke="currentColor" stroke-opacity="0.32" stroke-width="1.2" stroke-linecap="round">
     <path d="M 52 20 Q 96 26 140 20 Q 184 26 228 20"/>
     <path d="M 55 44 Q 98 54 142 49 Q 186 52 225 43"/>
@@ -134,8 +139,10 @@ impl DemoId {
   </g>
   <circle class="pg-v-grab" cx="148" cy="79" r="3.2" fill="var(--accent)"/>
   <circle class="pg-v-grab" cx="148" cy="79" r="8" stroke="var(--accent)" stroke-opacity="0.35" stroke-width="1.2"/>
-</svg>"##,
-            DemoId::BoidsSwarm => r##"<svg class="pg-svg pg-svg-boids" viewBox="0 0 280 112" fill="none" xmlns="http://www.w3.org/2000/svg">
+</svg>"#
+            }
+            DemoId::BoidsSwarm => {
+                r#"<svg class="pg-svg pg-svg-boids" viewBox="0 0 280 112" fill="none" xmlns="http://www.w3.org/2000/svg">
   <circle cx="192" cy="56" r="24" stroke="var(--accent)" stroke-opacity="0.28" stroke-width="1.2" stroke-dasharray="3 4"/>
   <circle cx="192" cy="56" r="3" fill="var(--accent)" opacity="0.8"/>
   <g class="pg-v-flock-back" fill="currentColor">
@@ -158,7 +165,8 @@ impl DemoId {
     <polygon points="214,50 202,44 203,53"/>
     <polygon points="204,78 192,77 196,85" opacity="0.85"/>
   </g>
-</svg>"##,
+</svg>"#
+            }
         }
     }
 }
@@ -228,8 +236,16 @@ fn palette(dark: bool) -> (&'static str, &'static str, &'static str, &'static st
 
 fn mix_ink_pink(t: f64, dark: bool) -> String {
     let t = t.clamp(0.0, 1.0);
-    let (r0, g0, b0) = if dark { (242.0, 242.0, 245.0) } else { (20.0, 20.0, 22.0) };
-    let (r1, g1, b1) = if dark { (244.0, 63.0, 94.0) } else { (225.0, 29.0, 72.0) };
+    let (r0, g0, b0) = if dark {
+        (242.0, 242.0, 245.0)
+    } else {
+        (20.0, 20.0, 22.0)
+    };
+    let (r1, g1, b1) = if dark {
+        (244.0, 63.0, 94.0)
+    } else {
+        (225.0, 29.0, 72.0)
+    };
     let r = (r0 + (r1 - r0) * t).round() as u8;
     let g = (g0 + (g1 - g0) * t).round() as u8;
     let b = (b0 + (b1 - b0) * t).round() as u8;
@@ -249,33 +265,61 @@ struct TypeParticle {
 
 fn sample_word_particles(word: &str, w: f64, h: f64) -> Vec<TypeParticle> {
     let mut out = Vec::new();
-    let Some(doc) = web_sys::window().and_then(|win| win.document()) else { return out };
-    let Ok(el) = doc.create_element("canvas") else { return out };
-    let Ok(off) = el.dyn_into::<HtmlCanvasElement>() else { return out };
+    let Some(doc) = web_sys::window().and_then(|win| win.document()) else {
+        return out;
+    };
+    let Ok(el) = doc.create_element("canvas") else {
+        return out;
+    };
+    let Ok(off) = el.dyn_into::<HtmlCanvasElement>() else {
+        return out;
+    };
 
-    let cw = (w.min(1200.0)).max(320.0) as u32;
-    let ch = (h.min(720.0)).max(240.0) as u32;
+    let cw = w.clamp(320.0, 1200.0) as u32;
+    let ch = h.clamp(240.0, 720.0) as u32;
     off.set_width(cw);
     off.set_height(ch);
-    let Ok(Some(ctx_obj)) = off.get_context("2d") else { return out };
-    let Ok(ctx) = ctx_obj.dyn_into::<CanvasRenderingContext2d>() else { return out };
+    let Ok(Some(ctx_obj)) = off.get_context("2d") else {
+        return out;
+    };
+    let Ok(ctx) = ctx_obj.dyn_into::<CanvasRenderingContext2d>() else {
+        return out;
+    };
 
-    let clean = if word.trim().is_empty() { "SUWS" } else { word.trim() };
+    let clean = if word.trim().is_empty() {
+        "SUWS"
+    } else {
+        word.trim()
+    };
     let len = clean.chars().count().max(1) as f64;
-    let font_px = ((cw as f64 * 0.82) / (len * 0.62)).min(ch as f64 * 0.56).clamp(64.0, 280.0);
+    let font_px = ((f64::from(cw) * 0.82) / (len * 0.62))
+        .min(f64::from(ch) * 0.56)
+        .clamp(64.0, 280.0);
 
-    ctx.clear_rect(0.0, 0.0, cw as f64, ch as f64);
+    ctx.clear_rect(0.0, 0.0, f64::from(cw), f64::from(ch));
     ctx.set_fill_style_str("#ffffff");
     ctx.set_font(&format!("800 {font_px:.0}px SUSE, sans-serif"));
     ctx.set_text_align("center");
     ctx.set_text_baseline("middle");
-    let _ = ctx.fill_text(&clean.to_uppercase(), cw as f64 * 0.5, ch as f64 * 0.5);
+    let _ = ctx.fill_text(
+        &clean.to_uppercase(),
+        f64::from(cw) * 0.5,
+        f64::from(ch) * 0.5,
+    );
 
-    let Ok(img) = ctx.get_image_data(0.0, 0.0, cw as f64, ch as f64) else { return out };
+    let Ok(img) = ctx.get_image_data(0.0, 0.0, f64::from(cw), f64::from(ch)) else {
+        return out;
+    };
     let data = img.data();
-    let step = if cw < 520 { 5 } else if cw > 900 { 8 } else { 7 };
-    let ox = (w - cw as f64) * 0.5;
-    let oy = (h - ch as f64) * 0.5;
+    let step = if cw < 520 {
+        5
+    } else if cw > 900 {
+        8
+    } else {
+        7
+    };
+    let ox = (w - f64::from(cw)) * 0.5;
+    let oy = (h - f64::from(ch)) * 0.5;
 
     let mut y = 0usize;
     while y < ch as usize {
@@ -310,7 +354,11 @@ fn eval_curve(preset: u8, t: f64) -> f64 {
     match preset {
         // 0: Expo Out
         0 => {
-            if t >= 1.0 { 1.0 } else { 1.0 - 2.0_f64.powf(-10.0 * t) }
+            if t >= 1.0 {
+                1.0
+            } else {
+                1.0 - 2.0_f64.powf(-10.0 * t)
+            }
         }
         // 1: Whip Snap (cubic overshoot)
         1 => {
@@ -342,7 +390,7 @@ fn eval_curve(preset: u8, t: f64) -> f64 {
                 n1 * u * u + 0.9375
             } else {
                 let u = t - 2.625 / d1;
-                n1 * u * u + 0.984375
+                n1 * u * u + 0.984_375
             }
         }
     }
@@ -351,9 +399,18 @@ fn eval_curve(preset: u8, t: f64) -> f64 {
 fn preset_meta(preset: u8) -> (&'static str, &'static str) {
     match preset {
         0 => ("EXPO OUT", "1 - 2^(-10t) · Magnetic zero-overshoot stop"),
-        1 => ("WHIP SNAP", "cubic-bezier(0.16, 1.18, 0.3, 1) · Tactile punch"),
-        2 => ("ELASTIC SPRING", "1 - e^(-7.5t)·cos(21t) · Underdamped harmonic"),
-        _ => ("HEAVY BOUNCE", "Piecewise parabolic impact · Physical weight"),
+        1 => (
+            "WHIP SNAP",
+            "cubic-bezier(0.16, 1.18, 0.3, 1) · Tactile punch",
+        ),
+        2 => (
+            "ELASTIC SPRING",
+            "1 - e^(-7.5t)·cos(21t) · Underdamped harmonic",
+        ),
+        _ => (
+            "HEAVY BOUNCE",
+            "Piecewise parabolic impact · Physical weight",
+        ),
     }
 }
 
@@ -374,13 +431,29 @@ struct VerletStick {
 
 fn build_verlet_mesh(w: f64, h: f64, corners_only: bool) -> (Vec<VerletNode>, Vec<VerletStick>) {
     let portrait = w < h || w < 640.0;
-    let (cols, rows) = if portrait { (14usize, 18usize) } else { (26usize, 15usize) };
-    let mesh_w = if portrait { (w * 0.84).min(420.0) } else { (w * 0.74).min(920.0) };
-    let mesh_h = if portrait { (h * 0.50).min(440.0) } else { (h * 0.56).min(460.0) };
+    let (cols, rows) = if portrait {
+        (14usize, 18usize)
+    } else {
+        (26usize, 15usize)
+    };
+    let mesh_w = if portrait {
+        (w * 0.84).min(420.0)
+    } else {
+        (w * 0.74).min(920.0)
+    };
+    let mesh_h = if portrait {
+        (h * 0.50).min(440.0)
+    } else {
+        (h * 0.56).min(460.0)
+    };
     let dx = mesh_w / (cols - 1) as f64;
     let dy = mesh_h / (rows - 1) as f64;
     let start_x = (w - mesh_w) * 0.5;
-    let start_y = if portrait { (h - mesh_h) * 0.42 } else { (h - mesh_h) * 0.44 };
+    let start_y = if portrait {
+        (h - mesh_h) * 0.42
+    } else {
+        (h - mesh_h) * 0.44
+    };
 
     let mut nodes = Vec::with_capacity(cols * rows);
     for r in 0..rows {
@@ -398,7 +471,13 @@ fn build_verlet_mesh(w: f64, h: f64, corners_only: bool) -> (Vec<VerletNode>, Ve
             } else {
                 false
             };
-            nodes.push(VerletNode { x, y, ox: x, oy: y, pinned });
+            nodes.push(VerletNode {
+                x,
+                y,
+                ox: x,
+                oy: y,
+                pinned,
+            });
         }
     }
 
@@ -407,10 +486,18 @@ fn build_verlet_mesh(w: f64, h: f64, corners_only: bool) -> (Vec<VerletNode>, Ve
         for c in 0..cols {
             let i = r * cols + c;
             if c + 1 < cols {
-                sticks.push(VerletStick { a: i, b: i + 1, len: dx });
+                sticks.push(VerletStick {
+                    a: i,
+                    b: i + 1,
+                    len: dx,
+                });
             }
             if r + 1 < rows {
-                sticks.push(VerletStick { a: i, b: i + cols, len: dy });
+                sticks.push(VerletStick {
+                    a: i,
+                    b: i + cols,
+                    len: dy,
+                });
             }
         }
     }
@@ -449,24 +536,41 @@ fn build_boids(w: f64, h: f64) -> Vec<Boid> {
 pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
     let Some(win) = web_sys::window() else { return };
     let Some(doc) = win.document() else { return };
-    let Some(canvas_el) = doc.get_element_by_id("demoCanvas") else { return };
-    let Ok(canvas) = canvas_el.dyn_into::<HtmlCanvasElement>() else { return };
-    let Ok(Some(ctx_obj)) = canvas.get_context("2d") else { return };
-    let Ok(ctx) = ctx_obj.dyn_into::<CanvasRenderingContext2d>() else { return };
-
-    let size_canvas = |win: &Window, canvas: &HtmlCanvasElement, ctx: &CanvasRenderingContext2d| -> (f64, f64) {
-        let dpr = win.device_pixel_ratio().min(2.0);
-        let w = win.inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(1280.0);
-        let h = win.inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(800.0);
-        let pw = (w * dpr).max(1.0) as u32;
-        let ph = (h * dpr).max(1.0) as u32;
-        if canvas.width() != pw || canvas.height() != ph {
-            canvas.set_width(pw);
-            canvas.set_height(ph);
-        }
-        let _ = ctx.set_transform(dpr, 0.0, 0.0, dpr, 0.0, 0.0);
-        (w, h)
+    let Some(canvas_el) = doc.get_element_by_id("demoCanvas") else {
+        return;
     };
+    let Ok(canvas) = canvas_el.dyn_into::<HtmlCanvasElement>() else {
+        return;
+    };
+    let Ok(Some(ctx_obj)) = canvas.get_context("2d") else {
+        return;
+    };
+    let Ok(ctx) = ctx_obj.dyn_into::<CanvasRenderingContext2d>() else {
+        return;
+    };
+
+    let size_canvas =
+        |win: &Window, canvas: &HtmlCanvasElement, ctx: &CanvasRenderingContext2d| -> (f64, f64) {
+            let dpr = win.device_pixel_ratio().min(2.0);
+            let w = win
+                .inner_width()
+                .ok()
+                .and_then(|v| v.as_f64())
+                .unwrap_or(1280.0);
+            let h = win
+                .inner_height()
+                .ok()
+                .and_then(|v| v.as_f64())
+                .unwrap_or(800.0);
+            let pw = (w * dpr).max(1.0) as u32;
+            let ph = (h * dpr).max(1.0) as u32;
+            if canvas.width() != pw || canvas.height() != ph {
+                canvas.set_width(pw);
+                canvas.set_height(ph);
+            }
+            let _ = ctx.set_transform(dpr, 0.0, 0.0, dpr, 0.0, 0.0);
+            (w, h)
+        };
 
     let (w0, h0) = size_canvas(&win, &canvas, &ctx);
 
@@ -475,19 +579,20 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
         let st = state.clone();
         let on_move = Closure::<dyn FnMut(PointerEvent)>::new(move |e: PointerEvent| {
             let mut s = st.borrow_mut();
-            s.pointer_x = e.client_x() as f64;
-            s.pointer_y = e.client_y() as f64;
+            s.pointer_x = f64::from(e.client_x());
+            s.pointer_y = f64::from(e.client_y());
             s.pointer_active = true;
         });
-        let _ = canvas.add_event_listener_with_callback("pointermove", on_move.as_ref().unchecked_ref());
+        let _ = canvas
+            .add_event_listener_with_callback("pointermove", on_move.as_ref().unchecked_ref());
         on_move.forget();
     }
     {
         let st = state.clone();
         let on_down = Closure::<dyn FnMut(PointerEvent)>::new(move |e: PointerEvent| {
             let mut s = st.borrow_mut();
-            s.pointer_x = e.client_x() as f64;
-            s.pointer_y = e.client_y() as f64;
+            s.pointer_x = f64::from(e.client_x());
+            s.pointer_y = f64::from(e.client_y());
             s.pointer_down = true;
             s.pointer_active = true;
             match demo {
@@ -497,7 +602,8 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
                 DemoId::VerletMesh => {}
             }
         });
-        let _ = canvas.add_event_listener_with_callback("pointerdown", on_down.as_ref().unchecked_ref());
+        let _ = canvas
+            .add_event_listener_with_callback("pointerdown", on_down.as_ref().unchecked_ref());
         on_down.forget();
     }
     {
@@ -515,7 +621,8 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
             s.pointer_active = false;
             s.pointer_down = false;
         });
-        let _ = canvas.add_event_listener_with_callback("pointerleave", on_leave.as_ref().unchecked_ref());
+        let _ = canvas
+            .add_event_listener_with_callback("pointerleave", on_leave.as_ref().unchecked_ref());
         on_leave.forget();
     }
 
@@ -527,7 +634,7 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
     };
     let mut last_blast = state.borrow().blast_seq;
 
-    let mut cycle_start_ms = win.performance().map(|p| p.now()).unwrap_or(0.0);
+    let mut cycle_start_ms = win.performance().map_or(0.0, |p| p.now());
     let mut last_replay = state.borrow().replay_seq;
     let mut last_preset = state.borrow().curve_preset;
 
@@ -549,7 +656,8 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
     let mut last_w = w0;
     let mut last_h = h0;
 
-    let raf_cell: Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>> = Rc::new(RefCell::new(None));
+    type RafCallback = Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>>;
+    let raf_cell: RafCallback = Rc::new(RefCell::new(None));
     let raf_init = raf_cell.clone();
 
     let win_raf = win.clone();
@@ -579,8 +687,16 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
                 }
                 if snap.blast_seq != last_blast {
                     last_blast = snap.blast_seq;
-                    let bx = if snap.pointer_active { snap.pointer_x } else { w * 0.5 };
-                    let by = if snap.pointer_active { snap.pointer_y } else { h * 0.5 };
+                    let bx = if snap.pointer_active {
+                        snap.pointer_x
+                    } else {
+                        w * 0.5
+                    };
+                    let by = if snap.pointer_active {
+                        snap.pointer_y
+                    } else {
+                        h * 0.5
+                    };
                     for p in &mut particles {
                         let dx = p.x - bx;
                         let dy = p.y - by;
@@ -591,7 +707,11 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
                     }
                 }
 
-                let (k, damp) = if snap.spring_snappy { (0.11, 0.78) } else { (0.045, 0.88) };
+                let (k, damp) = if snap.spring_snappy {
+                    (0.11, 0.78)
+                } else {
+                    (0.045, 0.88)
+                };
                 for p in &mut particles {
                     p.vx += (p.tx - p.x) * k;
                     p.vy += (p.ty - p.y) * k;
@@ -632,31 +752,54 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
                 let v = eval_curve(snap.curve_preset, t);
 
                 let portrait = w < 680.0 || w < h * 0.85;
-                let (pad_x, top_y, box_h, graph_w, stage_x, stage_w, track_y, text_y, mask_h, font_sz, sq_half) =
-                    if portrait {
-                        let px = (w * 0.08).clamp(22.0, 38.0);
-                        let gw = (w - px * 2.0).max(200.0);
-                        let ty = 104.0_f64.max(h * 0.14);
-                        let bh = (h * 0.27).clamp(168.0, 230.0);
-                        let tr_y = ty + bh + 86.0;
-                        let tx_y = tr_y + 74.0;
-                        (px, ty, bh, gw, px, gw, tr_y, tx_y, 58.0, 36.0, 16.0)
-                    } else {
-                        let px = (w * 0.09).max(56.0);
-                        let ty = (h * 0.22).max(115.0);
-                        let bh = (h * 0.52).clamp(240.0, 420.0);
-                        let gw = ((w - px * 2.0) * 0.44).clamp(220.0, 440.0);
-                        let sx = px + gw + (w * 0.06).max(36.0);
-                        let sw = (w - sx - px).max(220.0);
-                        (px, ty, bh, gw, sx, sw, ty + bh * 0.22, ty + bh * 0.62, 68.0, 54.0, 22.0)
-                    };
+                let (
+                    pad_x,
+                    top_y,
+                    box_h,
+                    graph_w,
+                    stage_x,
+                    stage_w,
+                    track_y,
+                    text_y,
+                    mask_h,
+                    font_sz,
+                    sq_half,
+                ) = if portrait {
+                    let px = (w * 0.08).clamp(22.0, 38.0);
+                    let gw = (w - px * 2.0).max(200.0);
+                    let ty = 104.0_f64.max(h * 0.14);
+                    let bh = (h * 0.27).clamp(168.0, 230.0);
+                    let tr_y = ty + bh + 86.0;
+                    let tx_y = tr_y + 74.0;
+                    (px, ty, bh, gw, px, gw, tr_y, tx_y, 58.0, 36.0, 16.0)
+                } else {
+                    let px = (w * 0.09).max(56.0);
+                    let ty = (h * 0.22).max(115.0);
+                    let bh = (h * 0.52).clamp(240.0, 420.0);
+                    let gw = ((w - px * 2.0) * 0.44).clamp(220.0, 440.0);
+                    let sx = px + gw + (w * 0.06).max(36.0);
+                    let sw = (w - sx - px).max(220.0);
+                    (
+                        px,
+                        ty,
+                        bh,
+                        gw,
+                        sx,
+                        sw,
+                        ty + bh * 0.22,
+                        ty + bh * 0.62,
+                        68.0,
+                        54.0,
+                        22.0,
+                    )
+                };
 
                 // Graph frame + grid
                 ctx.set_stroke_style_str(muted);
                 ctx.set_line_width(1.0);
                 for i in 0..=4 {
-                    let gx = pad_x + graph_w * (i as f64 / 4.0);
-                    let gy = top_y + box_h * (i as f64 / 4.0);
+                    let gx = pad_x + graph_w * (f64::from(i) / 4.0);
+                    let gy = top_y + box_h * (f64::from(i) / 4.0);
                     ctx.begin_path();
                     ctx.move_to(gx, top_y);
                     ctx.line_to(gx, top_y + box_h);
@@ -672,7 +815,7 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
                 ctx.set_line_width(2.5);
                 ctx.begin_path();
                 for i in 0..=100 {
-                    let ft = i as f64 / 100.0;
+                    let ft = f64::from(i) / 100.0;
                     let fv = eval_curve(snap.curve_preset, ft);
                     let px = pad_x + ft * graph_w;
                     let py = top_y + box_h - fv * box_h;
@@ -713,10 +856,10 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
 
                 let puck_r = if portrait { 12.0 } else { 15.0 };
                 for ghost in (1..=6).rev() {
-                    let gt = (t - ghost as f64 * 0.032).max(0.0);
+                    let gt = (t - f64::from(ghost) * 0.032).max(0.0);
                     let gv = eval_curve(snap.curve_preset, gt);
                     let gx = stage_x + 18.0 + gv * (stage_w - 36.0);
-                    ctx.set_global_alpha(0.08 * (7 - ghost) as f64);
+                    ctx.set_global_alpha(0.08 * f64::from(7 - ghost));
                     ctx.set_fill_style_str(accent);
                     ctx.begin_path();
                     let _ = ctx.arc(gx, track_y, puck_r - 1.0, 0.0, std::f64::consts::TAU);
@@ -889,8 +1032,16 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
                 }
                 if snap.scatter_seq != last_scatter {
                     last_scatter = snap.scatter_seq;
-                    let sx = if snap.pointer_active { snap.pointer_x } else { w * 0.5 };
-                    let sy = if snap.pointer_active { snap.pointer_y } else { h * 0.5 };
+                    let sx = if snap.pointer_active {
+                        snap.pointer_x
+                    } else {
+                        w * 0.5
+                    };
+                    let sy = if snap.pointer_active {
+                        snap.pointer_y
+                    } else {
+                        h * 0.5
+                    };
                     for b in &mut boids {
                         let dx = b.x - sx;
                         let dy = b.y - sy;
@@ -947,7 +1098,11 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
                         let dy = snap.pointer_y - boids[i].y;
                         let d = dx.hypot(dy);
                         if d < 220.0 && d > 4.0 {
-                            let sign = if snap.repel_mode || snap.pointer_down { -1.0 } else { 1.0 };
+                            let sign = if snap.repel_mode || snap.pointer_down {
+                                -1.0
+                            } else {
+                                1.0
+                            };
                             let f = (1.0 - d / 220.0) * 0.34 * sign;
                             ax += (dx / d) * f;
                             ay += (dy / d) * f;
@@ -957,10 +1112,18 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
 
                     // Soft edge turn
                     let margin = 72.0;
-                    if boids[i].x < margin { ax += 0.28; }
-                    if boids[i].x > w - margin { ax -= 0.28; }
-                    if boids[i].y < margin { ay += 0.28; }
-                    if boids[i].y > h - margin { ay -= 0.28; }
+                    if boids[i].x < margin {
+                        ax += 0.28;
+                    }
+                    if boids[i].x > w - margin {
+                        ax -= 0.28;
+                    }
+                    if boids[i].y < margin {
+                        ay += 0.28;
+                    }
+                    if boids[i].y > h - margin {
+                        ay -= 0.28;
+                    }
 
                     acc_x[i] = ax;
                     acc_y[i] = ay;
@@ -999,10 +1162,20 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
 
                 // Subtle cursor ring
                 if snap.pointer_active {
-                    ctx.set_stroke_style_str(if snap.repel_mode || snap.pointer_down { accent } else { muted });
+                    ctx.set_stroke_style_str(if snap.repel_mode || snap.pointer_down {
+                        accent
+                    } else {
+                        muted
+                    });
                     ctx.set_line_width(1.0);
                     ctx.begin_path();
-                    let _ = ctx.arc(snap.pointer_x, snap.pointer_y, 26.0, 0.0, std::f64::consts::TAU);
+                    let _ = ctx.arc(
+                        snap.pointer_x,
+                        snap.pointer_y,
+                        26.0,
+                        0.0,
+                        std::f64::consts::TAU,
+                    );
                     ctx.stroke();
                 }
             }

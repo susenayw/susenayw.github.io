@@ -162,7 +162,10 @@ pub async fn fetch_presence() -> (Option<DiscordState>, Option<SpotifyState>) {
             .as_ref()
             .and_then(|u| {
                 u.avatar.as_ref().map(|av| {
-                    format!("https://cdn.discordapp.com/avatars/{}/{av}.png?size=96", u.id)
+                    format!(
+                        "https://cdn.discordapp.com/avatars/{}/{av}.png?size=96",
+                        u.id
+                    )
                 })
             })
             .unwrap_or_default();
@@ -234,7 +237,8 @@ pub async fn fetch_presence() -> (Option<DiscordState>, Option<SpotifyState>) {
     }
 
     if spotify_out.is_none() {
-        let lfm_url = format!("https://lastfm-last-played.biancarosa.com.br/{LASTFM_USER}/latest-song");
+        let lfm_url =
+            format!("https://lastfm-last-played.biancarosa.com.br/{LASTFM_USER}/latest-song");
         if let Some(parsed) = fetch_json::<LastFmResponse>(&lfm_url, false).await
             && let Some(track) = parsed.track
             && let Some(title) = track.name

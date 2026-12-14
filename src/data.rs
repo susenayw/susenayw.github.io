@@ -98,16 +98,26 @@ pub const AVATAR: &str = "/images/avatar.webp";
 pub const EMAIL: &str = "anesus666@gmail.com";
 pub const DISCORD_ID: &str = "691693077383086093";
 pub const LASTFM_USER: &str = "joealabama";
-pub const SPOTIFY_URL: &str = "https://open.spotify.com/user/yt1s3bdvz1by5jw5ye71qyyl8?si=5ef6e52103c54fbd";
+pub const SPOTIFY_URL: &str =
+    "https://open.spotify.com/user/yt1s3bdvz1by5jw5ye71qyyl8?si=5ef6e52103c54fbd";
 
 pub const STATS_CONTRIBUTIONS: u32 = 196;
 pub const STATS_REPOS: u32 = 37;
 pub const STATS_FOLLOWERS: u32 = 6;
 
 pub const CHIPS: &[Chip] = &[
-    Chip { label: "Agentic AI", tone: "pink" },
-    Chip { label: "RIIR", tone: "yellow" },
-    Chip { label: "Motion Design", tone: "green" },
+    Chip {
+        label: "Agentic AI",
+        tone: "pink",
+    },
+    Chip {
+        label: "RIIR",
+        tone: "yellow",
+    },
+    Chip {
+        label: "Motion Design",
+        tone: "green",
+    },
 ];
 
 pub const SPOKEN_LANGUAGES: &[&str] = &["Indonesia", "English", "Français", "中文"];
@@ -182,54 +192,173 @@ pub const TOOLBOX: &[ToolGroup] = &[
     ToolGroup {
         title: "Editors & AI",
         items: &[
-            ToolItem { label: "VS Code", icon: "vscode" },
-            ToolItem { label: "Codex", icon: "codex" },
-            ToolItem { label: "AGY", icon: "agy" },
+            ToolItem {
+                label: "VS Code",
+                icon: "vscode",
+            },
+            ToolItem {
+                label: "Codex",
+                icon: "codex",
+            },
+            ToolItem {
+                label: "AGY",
+                icon: "agy",
+            },
         ],
     },
     ToolGroup {
         title: "Languages",
         items: &[
-            ToolItem { label: "Rust", icon: "rust" },
-            ToolItem { label: "Python", icon: "python" },
-            ToolItem { label: "JavaScript", icon: "javascript" },
+            ToolItem {
+                label: "Rust",
+                icon: "rust",
+            },
+            ToolItem {
+                label: "Python",
+                icon: "python",
+            },
+            ToolItem {
+                label: "JavaScript",
+                icon: "javascript",
+            },
         ],
     },
     ToolGroup {
         title: "Frameworks & Tools",
         items: &[
-            ToolItem { label: "Leptos", icon: "leptos" },
-            ToolItem { label: "Flutter", icon: "flutter" },
-            ToolItem { label: "Electron", icon: "electron" },
-            ToolItem { label: "egui / eframe", icon: "egui" },
-            ToolItem { label: "Tauri", icon: "tauri" },
-            ToolItem { label: "GPUI", icon: "gpui" },
-            ToolItem { label: "Git", icon: "git" },
+            ToolItem {
+                label: "Leptos",
+                icon: "leptos",
+            },
+            ToolItem {
+                label: "Flutter",
+                icon: "flutter",
+            },
+            ToolItem {
+                label: "Electron",
+                icon: "electron",
+            },
+            ToolItem {
+                label: "egui / eframe",
+                icon: "egui",
+            },
+            ToolItem {
+                label: "Tauri",
+                icon: "tauri",
+            },
+            ToolItem {
+                label: "GPUI",
+                icon: "gpui",
+            },
+            ToolItem {
+                label: "Git",
+                icon: "git",
+            },
         ],
     },
 ];
 
 pub const CONTRIBUTION_DAYS: &[Option<ContributionDay>] = &[
-    Some(ContributionDay { day: 22, count: 0, today: false }),
-    Some(ContributionDay { day: 23, count: 0, today: false }),
-    Some(ContributionDay { day: 24, count: 0, today: false }),
-    Some(ContributionDay { day: 25, count: 0, today: false }),
-    Some(ContributionDay { day: 26, count: 0, today: false }),
-    Some(ContributionDay { day: 27, count: 0, today: false }),
-    Some(ContributionDay { day: 28, count: 0, today: false }),
-    Some(ContributionDay { day: 29, count: 3, today: false }),
-    Some(ContributionDay { day: 30, count: 0, today: false }),
-    Some(ContributionDay { day: 1, count: 0, today: false }),
-    Some(ContributionDay { day: 2, count: 0, today: false }),
-    Some(ContributionDay { day: 3, count: 0, today: false }),
-    Some(ContributionDay { day: 4, count: 0, today: false }),
-    Some(ContributionDay { day: 5, count: 0, today: false }),
-    Some(ContributionDay { day: 6, count: 0, today: false }),
-    Some(ContributionDay { day: 7, count: 0, today: false }),
-    Some(ContributionDay { day: 8, count: 0, today: false }),
-    Some(ContributionDay { day: 9, count: 13, today: false }),
-    Some(ContributionDay { day: 10, count: 0, today: false }),
-    Some(ContributionDay { day: 11, count: 0, today: true }),
+    Some(ContributionDay {
+        day: 22,
+        count: 0,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 23,
+        count: 0,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 24,
+        count: 0,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 25,
+        count: 0,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 26,
+        count: 0,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 27,
+        count: 0,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 28,
+        count: 0,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 29,
+        count: 3,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 30,
+        count: 0,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 1,
+        count: 0,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 2,
+        count: 0,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 3,
+        count: 0,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 4,
+        count: 0,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 5,
+        count: 0,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 6,
+        count: 0,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 7,
+        count: 0,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 8,
+        count: 0,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 9,
+        count: 13,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 10,
+        count: 0,
+        today: false,
+    }),
+    Some(ContributionDay {
+        day: 11,
+        count: 0,
+        today: true,
+    }),
     None,
 ];
 
