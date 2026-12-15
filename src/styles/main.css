@@ -46,6 +46,7 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 
 ::selection {
@@ -3428,21 +3429,62 @@ dialog.lightbox-dialog.is-closing .lightbox-close {
     text-align: center;
   }
 
-  @keyframes enterFromBottom {
-    from { opacity: 0; transform: translateY(20px); }
-    to { opacity: 1; transform: translateY(0); }
+  @keyframes pageSlideInRight {
+    from { opacity: 0; transform: translate3d(48px, 0, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
   }
-  @keyframes enterFromTop {
-    from { opacity: 0; transform: translateY(-20px); }
-    to { opacity: 1; transform: translateY(0); }
+  @keyframes pageSlideInLeft {
+    from { opacity: 0; transform: translate3d(-48px, 0, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
   }
-  @keyframes leaveToTop {
-    from { opacity: 1; transform: translateY(0); }
-    to { opacity: 0; transform: translateY(-20px); }
+  @keyframes pageSlideOutLeft {
+    from { opacity: 1; transform: translate3d(0, 0, 0); }
+    to { opacity: 0; transform: translate3d(-48px, 0, 0); }
   }
-  @keyframes leaveToBottom {
-    from { opacity: 1; transform: translateY(0); }
-    to { opacity: 0; transform: translateY(20px); }
+  @keyframes pageSlideOutRight {
+    from { opacity: 1; transform: translate3d(0, 0, 0); }
+    to { opacity: 0; transform: translate3d(48px, 0, 0); }
+  }
+
+  .page.is-entering-down {
+    animation: pageSlideInRight 320ms cubic-bezier(0.19, 1, 0.22, 1) both;
+  }
+  .page.is-entering-up {
+    animation: pageSlideInLeft 320ms cubic-bezier(0.19, 1, 0.22, 1) both;
+  }
+  .page.is-leaving-down {
+    animation: pageSlideOutLeft 170ms cubic-bezier(0.32, 0, 0.22, 1) both;
+  }
+  .page.is-leaving-up {
+    animation: pageSlideOutRight 170ms cubic-bezier(0.32, 0, 0.22, 1) both;
+  }
+
+  /* Keep inner elements crisp during horizontal mobile page slides (no vertical scale/stretch) */
+  .page.is-entering-down .mg-glyph,
+  .page.is-entering-up .mg-glyph,
+  .page.is-entering-down .mg-line,
+  .page.is-entering-up .mg-line,
+  .page.is-entering-down .mg-subline,
+  .page.is-entering-up .mg-subline,
+  .page.is-entering-down .avatar-wrap,
+  .page.is-entering-up .avatar-wrap,
+  .page.is-entering-down .hero-handle,
+  .page.is-entering-up .hero-handle,
+  .page.is-entering-down .tool-section,
+  .page.is-entering-up .tool-section,
+  .page.is-entering-down .activity-block,
+  .page.is-entering-up .activity-block,
+  .page.is-entering-down .porto-placeholder,
+  .page.is-entering-up .porto-placeholder,
+  .page.is-entering-down .interest-item,
+  .page.is-entering-up .interest-item,
+  .page.is-entering-down .lang-item,
+  .page.is-entering-up .lang-item,
+  .page.is-entering-down .focus-num,
+  .page.is-entering-up .focus-num,
+  .page.is-entering-down .focus-detail,
+  .page.is-entering-up .focus-detail {
+    animation: none;
   }
 }
 

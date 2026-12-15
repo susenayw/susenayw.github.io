@@ -767,10 +767,10 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
                 ) = if portrait {
                     let px = (w * 0.08).clamp(22.0, 38.0);
                     let gw = (w - px * 2.0).max(200.0);
-                    let ty = 104.0_f64.max(h * 0.14);
-                    let bh = (h * 0.27).clamp(168.0, 230.0);
-                    let tr_y = ty + bh + 86.0;
-                    let tx_y = tr_y + 74.0;
+                    let ty = 138.0_f64.max(h * 0.175);
+                    let bh = (h * 0.25).clamp(160.0, 215.0);
+                    let tr_y = ty + bh + 82.0;
+                    let tx_y = tr_y + 72.0;
                     (px, ty, bh, gw, px, gw, tr_y, tx_y, 58.0, 36.0, 16.0)
                 } else {
                     let px = (w * 0.09).max(56.0);
@@ -810,6 +810,16 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
                     ctx.stroke();
                 }
 
+                // Compute vertical bounds so overshoot curves (Whip Snap, Spring) stay inside the grid
+                let (mut y_min, mut y_max) = (0.0_f64, 1.0_f64);
+                for i in 0..=100 {
+                    let fv = eval_curve(snap.curve_preset, f64::from(i) / 100.0);
+                    y_min = y_min.min(fv);
+                    y_max = y_max.max(fv);
+                }
+                let y_span = (y_max - y_min).max(1.0);
+                let map_y = |fv: f64| -> f64 { top_y + box_h - ((fv - y_min) / y_span) * box_h };
+
                 // Plot full easing curve
                 ctx.set_stroke_style_str(accent);
                 ctx.set_line_width(2.5);
@@ -818,7 +828,7 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
                     let ft = f64::from(i) / 100.0;
                     let fv = eval_curve(snap.curve_preset, ft);
                     let px = pad_x + ft * graph_w;
-                    let py = top_y + box_h - fv * box_h;
+                    let py = map_y(fv);
                     if i == 0 {
                         ctx.move_to(px, py);
                     } else {
@@ -829,7 +839,7 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
 
                 // Active playhead dot on curve
                 let head_x = pad_x + t * graph_w;
-                let head_y = top_y + box_h - v * box_h;
+                let head_y = map_y(v);
                 ctx.set_fill_style_str(ink);
                 ctx.begin_path();
                 let _ = ctx.arc(head_x, head_y, 6.0, 0.0, std::f64::consts::TAU);
