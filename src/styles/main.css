@@ -286,6 +286,19 @@ button {
   justify-content: flex-end;
   padding: clamp(16px, 2.4vw, 28px) clamp(24px, 4vw, 48px);
   pointer-events: none;
+  transition:
+    opacity 300ms cubic-bezier(0.19, 1, 0.22, 1),
+    transform 300ms cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+.corner-bar.is-hidden {
+  opacity: 0;
+  transform: translate3d(0, -18px, 0);
+  pointer-events: none;
+}
+
+.corner-bar.is-hidden * {
+  pointer-events: none !important;
 }
 
 .cmd-trigger {
@@ -523,7 +536,7 @@ button {
   animation: mgBlockFromRight 460ms cubic-bezier(0.19, 1, 0.22, 1) calc(180ms + var(--mg-i, 0) * 55ms) both;
 }
 
-.page.is-entering-left .porto-placeholder {
+.page.is-entering-left .porto-split {
   animation: mgBlockFromLeft 480ms cubic-bezier(0.19, 1, 0.22, 1) 180ms both;
 }
 
@@ -703,7 +716,7 @@ button {
 .page.is-entering-down .hero-handle,
 .page.is-entering-down .tool-section,
 .page.is-entering-down .activity-block,
-.page.is-entering-down .porto-placeholder {
+.page.is-entering-down .porto-split {
   animation: mgBlockUp 460ms cubic-bezier(0.19, 1, 0.22, 1) both;
 }
 
@@ -711,7 +724,7 @@ button {
 .page.is-entering-up .hero-handle,
 .page.is-entering-up .tool-section,
 .page.is-entering-up .activity-block,
-.page.is-entering-up .porto-placeholder {
+.page.is-entering-up .porto-split {
   animation: mgBlockDown 460ms cubic-bezier(0.19, 1, 0.22, 1) both;
 }
 
@@ -788,8 +801,8 @@ button {
   animation: mgBlockDown 440ms cubic-bezier(0.19, 1, 0.22, 1) 165ms both;
 }
 
-.page.is-entering-down .porto-placeholder,
-.page.is-entering-up .porto-placeholder { animation-delay: 200ms; }
+.page.is-entering-down .porto-split,
+.page.is-entering-up .porto-split { animation-delay: 200ms; }
 
 @keyframes enterFromBottom {
   from {
@@ -1987,7 +2000,7 @@ button {
 .page[data-page="portfolio"] .subpage-stack {
   align-items: stretch;
   text-align: left;
-  gap: clamp(20px, 3.5vh, 36px);
+  gap: clamp(14px, 2.6vh, 28px);
   height: 100%;
   min-height: 0;
 }
@@ -2001,28 +2014,435 @@ button {
   letter-spacing: -0.02em;
 }
 
-.porto-placeholder {
+/* ── Portfolio Split Master-Detail ── */
+.porto-split {
   width: 100%;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
-  padding: clamp(48px, 8vh, 96px) clamp(28px, 6vw, 72px);
-  border-radius: 28px;
-  border: 1px solid var(--hairline-strong);
-  background: var(--surface);
   display: grid;
-  place-items: center;
-  text-align: center;
+  grid-template-columns: minmax(220px, 0.38fr) minmax(0, 0.62fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: clamp(16px, 2.2vw, 28px);
+  align-items: start;
+  overflow: hidden;
   pointer-events: auto;
 }
 
-.porto-coming {
-  font-family: var(--font-display);
-  font-size: clamp(1.35rem, 2.6vw, 2rem);
-  font-weight: 600;
-  letter-spacing: -0.02em;
+.porto-index {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--hairline);
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.porto-index::-webkit-scrollbar {
+  display: none;
+}
+
+.porto-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 12px;
+  padding: 16px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: transparent;
   color: var(--ink-2);
+  text-align: left;
+  cursor: pointer;
+  border-radius: 0;
+  transition:
+    background 180ms var(--ease-out),
+    color 180ms var(--ease-out),
+    padding-left 180ms var(--ease-out);
+}
+
+.porto-row:hover,
+.porto-row:focus-visible {
+  background: var(--surface);
+  color: var(--ink);
+  outline: none;
+}
+
+.porto-row.is-active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.porto-row-num {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-3);
+  letter-spacing: 0.04em;
+}
+
+.porto-row.is-active .porto-row-num {
+  color: var(--accent);
+}
+
+.porto-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.porto-row-title {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.porto-row-stack {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.porto-row-year {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--ink-3);
+}
+
+.porto-row-soon {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 16px 14px;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--ink-3);
+  opacity: 0.72;
+  user-select: none;
+}
+
+.porto-row-soon-text {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
   display: inline-flex;
   align-items: baseline;
+}
+
+.porto-stage {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(12px, 1.8vh, 16px);
+  padding: clamp(12px, 1.8vh, 16px);
+  border-radius: 22px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface);
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline-strong) transparent;
+}
+
+.porto-stage::-webkit-scrollbar {
+  width: 5px;
+}
+
+.porto-stage::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.porto-stage::-webkit-scrollbar-thumb {
+  background: var(--hairline-strong);
+  border-radius: 999px;
+}
+
+.porto-media {
+  position: relative;
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 92px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--hairline);
+  background: var(--paper);
+  padding: 16px 18px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+  transition: border-color 180ms var(--ease-out);
+}
+
+.porto-media:hover,
+.porto-media:focus-visible {
+  border-color: var(--hairline-strong);
+  outline: none;
+}
+
+.porto-media-img {
+  flex: 0 0 auto;
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+  display: block;
+  border-radius: 12px;
+  corner-shape: squircle;
+  overflow: hidden;
+  transition: transform 280ms var(--ease-out);
+}
+
+.porto-media:hover .porto-media-img,
+.porto-media:focus-visible .porto-media-img {
+  transform: scale(1.04);
+}
+
+.porto-media-tagline {
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: clamp(0.95rem, 1.35vw, 1.1rem);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.35;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.porto-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 4px 2px;
+}
+
+.porto-meta-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.porto-meta-title-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.porto-meta-num {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.porto-meta-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.2rem, 1.9vw, 1.5rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.porto-meta-year {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--ink-3);
+}
+
+.porto-meta-desc {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.porto-meta-stack {
+  margin: 2px 0 4px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--ink-3);
+  letter-spacing: 0.01em;
+}
+
+.porto-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.porto-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 15px;
+  border-radius: 12px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition:
+    background 160ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    color 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+
+.porto-btn-primary {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.porto-btn-primary:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.porto-btn-ghost {
+  border: 1px solid var(--hairline-strong);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.porto-btn-ghost:hover {
+  border-color: var(--ink-2);
+  transform: translateY(-1px);
+}
+
+/* Fullscreen Live Preview Overlay (No blur — Playground-style clean page exit + Top-Down Bar + Bottom-Up Stage) */
+@keyframes previewBarIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -100%, 0);
+  }
+  20% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes previewBarOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -100%, 0);
+  }
+}
+
+@keyframes previewBodyIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 100%, 0);
+  }
+  18% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes previewBodyOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 100%, 0);
+  }
+}
+
+.porto-preview-overlay {
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: none;
+}
+
+.porto-preview-overlay.is-closing {
+  pointer-events: none;
+  animation: none;
+}
+
+.porto-preview-bar {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  padding: 12px clamp(16px, 2.8vw, 28px);
+  border-bottom: 1px solid var(--hairline);
+  background: var(--paper);
+  pointer-events: auto;
+  will-change: transform, opacity;
+  animation: previewBarIn 380ms cubic-bezier(0.19, 1, 0.22, 1) 70ms both;
+}
+
+.porto-preview-overlay.is-closing .porto-preview-bar {
+  opacity: 1;
+  transition: none;
+  animation: previewBarOut 240ms cubic-bezier(0.32, 0, 0.22, 1) 30ms both;
+}
+
+.porto-preview-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.porto-preview-repo {
+  padding: 8px 12px;
+}
+
+.porto-preview-body {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background: #0c0c0e;
+  will-change: transform, opacity;
+  animation: previewBodyIn 480ms cubic-bezier(0.19, 1, 0.22, 1) 140ms both;
+}
+
+.porto-preview-overlay.is-closing .porto-preview-body {
+  animation: previewBodyOut 280ms cubic-bezier(0.32, 0, 0.22, 1) both;
+}
+
+.porto-preview-iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #0c0c0e;
+  display: block;
 }
 
 .coming-dots {
@@ -3212,12 +3632,73 @@ dialog.lightbox-dialog.is-closing .lightbox-close {
     order: 1;
   }
 
-  .porto-placeholder {
+  .porto-split {
     order: 2;
-    min-height: 240px;
-    flex: 1 1 auto;
-    padding: 40px 24px;
-    border-radius: 24px;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    gap: 14px;
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .porto-stage {
+    order: 1;
+    padding: 12px;
+    border-radius: 20px;
+    gap: 12px;
+    max-height: none;
+    overflow-y: visible;
+  }
+
+  .porto-media {
+    min-height: 82px;
+    padding: 13px 14px;
+    gap: 13px;
+  }
+
+  .porto-media-img {
+    width: 52px;
+    height: 52px;
+  }
+
+  .porto-media-tagline {
+    font-size: 0.92rem;
+    white-space: normal;
+  }
+
+  .porto-index {
+    order: 2;
+    border: 1px solid var(--hairline);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .porto-row {
+    padding: 13px 14px;
+  }
+
+  .porto-row-soon {
+    padding: 12px 14px;
+    border-bottom: 0;
+  }
+
+  .porto-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .porto-btn {
+    justify-content: center;
+    padding: 11px 12px;
+  }
+
+  .porto-preview-bar {
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 10px;
+  }
+
+  .porto-preview-right .demo-badge {
+    display: none;
   }
 
   .pg-enter-btn {
@@ -3474,8 +3955,8 @@ dialog.lightbox-dialog.is-closing .lightbox-close {
   .page.is-entering-up .tool-section,
   .page.is-entering-down .activity-block,
   .page.is-entering-up .activity-block,
-  .page.is-entering-down .porto-placeholder,
-  .page.is-entering-up .porto-placeholder,
+  .page.is-entering-down .porto-split,
+  .page.is-entering-up .porto-split,
   .page.is-entering-down .interest-item,
   .page.is-entering-up .interest-item,
   .page.is-entering-down .lang-item,

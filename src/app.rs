@@ -7,8 +7,8 @@ use wasm_bindgen::closure::Closure;
 use web_sys::{Element, HtmlDialogElement, KeyboardEvent, MouseEvent, WheelEvent};
 
 use crate::data::{
-    AVATAR, BIO, CHIPS, CONTRIBUTION_DAYS, EMAIL, FOCUS, HANDLE, NAME, PageId, ROLE, SOCIALS,
-    SPOKEN_LANGUAGES, STATS_CONTRIBUTIONS, STATS_FOLLOWERS, STATS_REPOS, TOOLBOX,
+    AVATAR, BIO, CHIPS, CONTRIBUTION_DAYS, EMAIL, FOCUS, HANDLE, NAME, PORTFOLIO_PROJECTS, PageId,
+    ROLE, SOCIALS, SPOKEN_LANGUAGES, STATS_CONTRIBUTIONS, STATS_FOLLOWERS, STATS_REPOS, TOOLBOX,
 };
 use crate::icons::icon_svg;
 use crate::motion::{
@@ -106,6 +106,10 @@ pub fn App() -> impl IntoView {
     let (pg_transition, set_pg_transition) = signal("");
     let (active_demo, set_active_demo) = signal(None::<DemoId>);
     let (demo_closing, set_demo_closing) = signal(false);
+    let (selected_project, set_selected_project) = signal(0_usize);
+    let (live_preview_idx, set_live_preview_idx) = signal(None::<usize>);
+    let (preview_closing, set_preview_closing) = signal(false);
+    let (preview_transition, set_preview_transition) = signal("");
     let (demo_word, set_demo_word) = signal("SUWS".to_string());
     let (demo_snappy, set_demo_snappy) = signal(true);
     let (demo_preset, set_demo_preset) = signal(0_u8);
@@ -189,6 +193,86 @@ pub fn App() -> impl IntoView {
     let enter_timer = StoredValue::new_local(None::<i32>);
     let pg_timer = StoredValue::new_local(None::<i32>);
     let demo_close_timer = StoredValue::new_local(None::<i32>);
+    let preview_close_timer = StoredValue::new_local(None::<i32>);
+    let preview_tr_timer = StoredValue::new_local(None::<i32>);
+
+    let finish_close_preview = move || {
+        if let Some(win) = web_sys::window() {
+            preview_close_timer.update_value(|tid| {
+                if let Some(id) = tid.take() {
+                    win.clear_timeout_with_handle(id);
+                }
+            });
+        }
+        set_preview_closing.set(false);
+        set_live_preview_idx.set(None);
+    };
+
+    let close_preview = move || {
+        if live_preview_idx.get_untracked().is_none() || preview_closing.get_untracked() {
+            return;
+        }
+        set_preview_closing.set(true);
+        set_preview_transition.set("to-portfolio");
+        if let Some(win) = web_sys::window() {
+            preview_close_timer.update_value(|tid| {
+                if let Some(id) = tid.take() {
+                    win.clear_timeout_with_handle(id);
+                }
+            });
+            preview_tr_timer.update_value(|tid| {
+                if let Some(id) = tid.take() {
+                    win.clear_timeout_with_handle(id);
+                }
+            });
+            let cb = Closure::once(move || {
+                finish_close_preview();
+            });
+            if let Ok(tid) = win.set_timeout_with_callback_and_timeout_and_arguments_0(
+                cb.as_ref().unchecked_ref(),
+                310,
+            ) {
+                preview_close_timer.set_value(Some(tid));
+            }
+            cb.forget();
+            let tr_cb = Closure::once(move || {
+                set_preview_transition.set("");
+            });
+            if let Ok(tid) = win.set_timeout_with_callback_and_timeout_and_arguments_0(
+                tr_cb.as_ref().unchecked_ref(),
+                720,
+            ) {
+                preview_tr_timer.set_value(Some(tid));
+            }
+            tr_cb.forget();
+        } else {
+            finish_close_preview();
+            set_preview_transition.set("");
+        }
+    };
+
+    let open_preview = move |idx: usize| {
+        finish_close_preview();
+        set_live_preview_idx.set(Some(idx));
+        set_preview_transition.set("to-preview");
+        if let Some(win) = web_sys::window() {
+            preview_tr_timer.update_value(|tid| {
+                if let Some(id) = tid.take() {
+                    win.clear_timeout_with_handle(id);
+                }
+            });
+            let tr_cb = Closure::once(move || {
+                set_preview_transition.set("");
+            });
+            if let Ok(tid) = win.set_timeout_with_callback_and_timeout_and_arguments_0(
+                tr_cb.as_ref().unchecked_ref(),
+                720,
+            ) {
+                preview_tr_timer.set_value(Some(tid));
+            }
+            tr_cb.forget();
+        }
+    };
 
     let finish_close_demo = move || {
         if let Some(win) = web_sys::window() {
@@ -255,7 +339,10 @@ pub fn App() -> impl IntoView {
     };
 
     let open_playground = move || {
-        if in_playground.get_untracked() || current_page.get_untracked() != PageId::Portfolio {
+        if in_playground.get_untracked()
+            || current_page.get_untracked() != PageId::Portfolio
+            || live_preview_idx.get_untracked().is_some()
+        {
             return;
         }
         set_in_playground.set(true);
@@ -375,7 +462,7 @@ pub fn App() -> impl IntoView {
 
     // Clamped vertical navigation: stops at Home (top) and Portfolio (bottom), no endless wrap
     let step_page = move |dir: &'static str| {
-        if in_playground.get_untracked() {
+        if in_playground.get_untracked() || live_preview_idx.get_untracked().is_some() {
             return;
         }
         let idx = current_page.get_untracked().index();
@@ -490,6 +577,13 @@ pub fn App() -> impl IntoView {
                 if modal_open {
                     return;
                 }
+                if live_preview_idx.get_untracked().is_some() {
+                    if e.key() == "Escape" {
+                        e.prevent_default();
+                        close_preview();
+                    }
+                    return;
+                }
                 if active_demo.get_untracked().is_some() {
                     if e.key() == "Escape" {
                         e.prevent_default();
@@ -540,7 +634,10 @@ pub fn App() -> impl IntoView {
         let on_pup = Closure::<dyn FnMut(web_sys::PointerEvent)>::new({
             let swipe_start = swipe_start.clone();
             move |e: web_sys::PointerEvent| {
-                if e.pointer_type() != "touch" || active_demo.get_untracked().is_some() {
+                if e.pointer_type() != "touch"
+                    || active_demo.get_untracked().is_some()
+                    || live_preview_idx.get_untracked().is_some()
+                {
                     return;
                 }
                 if let Some((sx, sy)) = swipe_start.borrow_mut().take() {
@@ -591,8 +688,20 @@ pub fn App() -> impl IntoView {
         let entering = is_entering.get();
         let in_pg = in_playground.get();
         let pg_tr = pg_transition.get();
+        let in_pv = live_preview_idx.get().is_some() && !preview_closing.get();
+        let pv_tr = preview_transition.get();
 
         if p == PageId::Portfolio {
+            if in_pv {
+                return if pv_tr == "to-preview" {
+                    "page is-leaving-down".to_string()
+                } else {
+                    "page".to_string()
+                };
+            }
+            if cur == PageId::Portfolio && pv_tr == "to-portfolio" {
+                return "page is-active is-entering-up".to_string();
+            }
             if in_pg {
                 return if pg_tr == "to-playground" {
                     "page is-leaving-left".to_string()
@@ -605,7 +714,7 @@ pub fn App() -> impl IntoView {
             }
         }
 
-        if in_pg {
+        if in_pg || in_pv {
             return "page".to_string();
         }
 
@@ -652,17 +761,19 @@ pub fn App() -> impl IntoView {
         }
     };
 
+    let preview_active = move || live_preview_idx.get().is_some() && !preview_closing.get();
+
     view! {
         <canvas class="dot-canvas" id="dotCanvas" aria-hidden="true"></canvas>
         <div
             class="panels-layer"
-            class:is-hidden=move || in_playground.get()
+            class:is-hidden=move || in_playground.get() || preview_active()
             id="panelsLayer"
             aria-hidden="true"
         ></div>
 
         <div class=move || if in_playground.get() { "site in-playground" } else { "site" }>
-            <header class="corner-bar">
+            <header class=move || if preview_active() { "corner-bar is-hidden" } else { "corner-bar" }>
                 <div class="mobile-top-left">
                     {move || if in_playground.get() {
                         view! {
@@ -720,10 +831,10 @@ pub fn App() -> impl IntoView {
             </header>
 
             <nav
-                class=move || if in_playground.get() { "spine-nav is-hidden" } else { "spine-nav" }
+                class=move || if in_playground.get() || preview_active() { "spine-nav is-hidden" } else { "spine-nav" }
                 id="spineNav"
                 aria-label="Sections"
-                aria-hidden=move || in_playground.get().then_some("true")
+                aria-hidden=move || (in_playground.get() || preview_active()).then_some("true")
             >
                 <button
                     class="nav-tab"
@@ -1067,10 +1178,99 @@ pub fn App() -> impl IntoView {
                                 <span class="pg-arrow-kbd" aria-hidden="true">"→"</span>
                             </button>
                         </div>
-                        <div class="porto-placeholder" role="region" aria-label="Portfolio placeholder">
-                            <p class="porto-coming">
-                                <span class="mg-mask"><span class="mg-line">"Coming soon"</span></span><span class="coming-dots" aria-hidden="true"><span>"."</span><span>"."</span><span>"."</span></span>
-                            </p>
+                        <div class="porto-split" role="region" aria-label="Portfolio projects">
+                            <nav class="porto-index" aria-label="Project list">
+                                {PORTFOLIO_PROJECTS.iter().enumerate().map(|(i, proj)| {
+                                    view! {
+                                        <button
+                                            type="button"
+                                            class=move || if selected_project.get() == i { "porto-row is-active" } else { "porto-row" }
+                                            on:click=move |_| set_selected_project.set(i)
+                                            on:mouseenter=move |_| set_selected_project.set(i)
+                                            on:focus=move |_| set_selected_project.set(i)
+                                        >
+                                            <span class="porto-row-num">{proj.num}</span>
+                                            <span class="porto-row-main">
+                                                <span class="porto-row-title">{proj.title}</span>
+                                                <span class="porto-row-stack">{proj.short_stack}</span>
+                                            </span>
+                                            <span class="porto-row-year">{proj.year}</span>
+                                        </button>
+                                    }
+                                }).collect_view()}
+                                <div class="porto-row-soon" aria-hidden="true">
+                                    <span class="porto-row-num">{format!("{:02}", PORTFOLIO_PROJECTS.len() + 1)}</span>
+                                    <span class="porto-row-soon-text">
+                                        "More shipping soon"
+                                        <span class="coming-dots"><span>"."</span><span>"."</span><span>"."</span></span>
+                                    </span>
+                                </div>
+                            </nav>
+
+                            {move || {
+                                let idx = selected_project.get().min(PORTFOLIO_PROJECTS.len().saturating_sub(1));
+                                let proj = PORTFOLIO_PROJECTS[idx];
+                                let repo_url = proj.repo_url;
+                                let has_demo = proj.demo_url.is_some();
+                                let stack_line = proj.stack.join(" · ");
+                                view! {
+                                    <article class="porto-stage">
+                                        <button
+                                            type="button"
+                                            class="porto-media"
+                                            aria-label=if has_demo { format!("Open live preview of {}", proj.title) } else { format!("Open {} on GitHub", proj.title) }
+                                            on:click=move |_| {
+                                                if has_demo {
+                                                    open_preview(idx);
+                                                } else {
+                                                    open_external(repo_url);
+                                                }
+                                            }
+                                        >
+                                            <img
+                                                class="porto-media-img"
+                                                src=proj.preview_img
+                                                alt=format!("{} icon", proj.title)
+                                                loading="eager"
+                                            />
+                                            <span class="porto-media-tagline">{proj.tagline}</span>
+                                        </button>
+
+                                        <div class="porto-meta">
+                                            <div class="porto-meta-head">
+                                                <div class="porto-meta-title-wrap">
+                                                    <span class="porto-meta-num">{proj.num}</span>
+                                                    <h2 class="porto-meta-title">{proj.title}</h2>
+                                                </div>
+                                                <span class="porto-meta-year">{proj.year}</span>
+                                            </div>
+                                            <p class="porto-meta-desc">{proj.summary}</p>
+                                            <p class="porto-meta-stack">{stack_line}</p>
+                                            <div class="porto-actions">
+                                                {has_demo.then(|| view! {
+                                                    <button
+                                                        type="button"
+                                                        class="porto-btn porto-btn-primary"
+                                                        on:click=move |_| open_preview(idx)
+                                                    >
+                                                        <span>"Live Preview"</span>
+                                                        <span aria-hidden="true">"↗"</span>
+                                                    </button>
+                                                })}
+                                                <button
+                                                    type="button"
+                                                    class="porto-btn porto-btn-ghost"
+                                                    on:click=move |_| open_external(repo_url)
+                                                >
+                                                    <span class="foot-icon" inner_html=icon_svg("github")></span>
+                                                    <span>"GitHub"</span>
+                                                    <span aria-hidden="true">"↗"</span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </article>
+                                }
+                            }}
                         </div>
                     </div>
                 </section>
@@ -1125,7 +1325,7 @@ pub fn App() -> impl IntoView {
                 </svg>
             </button>
 
-            <footer class=move || if in_playground.get() { "footbar is-hidden" } else { "footbar" }>
+            <footer class=move || if in_playground.get() || preview_active() { "footbar is-hidden" } else { "footbar" }>
                 <nav class="foot-links" aria-label="Social links">
                     {SOCIALS.iter().filter(|s| s.id != "email" && s.id != "discord").map(|s| {
                         let url = s.url;
@@ -1177,6 +1377,65 @@ pub fn App() -> impl IntoView {
                 </div>
             </footer>
         </div>
+
+        // Full-screen live project preview overlay (iframe)
+        <Show when=move || live_preview_idx.get().is_some()>
+            {move || {
+                let idx = live_preview_idx.get().unwrap_or(0).min(PORTFOLIO_PROJECTS.len().saturating_sub(1));
+                let proj = PORTFOLIO_PROJECTS[idx];
+                let demo_url = proj.demo_url.unwrap_or("");
+                let repo_url = proj.repo_url;
+                view! {
+                    <div
+                        class=move || if preview_closing.get() { "demo-fullscreen porto-preview-overlay is-closing" } else { "demo-fullscreen porto-preview-overlay" }
+                        id="projectPreviewFullscreen"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label=format!("{} live preview", proj.title)
+                    >
+                        <div class="demo-topbar porto-preview-bar">
+                            <button
+                                type="button"
+                                class="demo-back-btn"
+                                id="previewBackBtn"
+                                aria-label="Close live preview"
+                                on:click=move |_| close_preview()
+                            >
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="19" y1="12" x2="5" y2="12" />
+                                    <polyline points="12 19 5 12 12 5" />
+                                </svg>
+                                <span>"Back"</span>
+                                <kbd class="demo-esc-kbd">"ESC"</kbd>
+                            </button>
+
+                            <div class="porto-preview-right">
+                                <div class="demo-badge">
+                                    <span class="demo-badge-num">{proj.num}</span>
+                                    <span class="demo-badge-title">{proj.title}</span>
+                                </div>
+                                <button
+                                    type="button"
+                                    class="demo-back-btn porto-preview-repo"
+                                    on:click=move |_| open_external(repo_url)
+                                >
+                                    <span class="foot-icon" inner_html=icon_svg("github")></span>
+                                    <span>"GitHub ↗"</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="porto-preview-body">
+                            <iframe
+                                class="porto-preview-iframe"
+                                src=demo_url
+                                title=format!("{} live preview", proj.title)
+                            ></iframe>
+                        </div>
+                    </div>
+                }
+            }}
+        </Show>
 
         // Full-screen interactive motion demo overlay (outside .site so it owns top z-index & pointer events)
         <Show when=move || active_demo.get().is_some()>

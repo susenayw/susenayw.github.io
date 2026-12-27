@@ -85,6 +85,33 @@ pub struct SpreadPanel {
     pub depth: f32,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct PortfolioProject {
+    pub num: &'static str,
+    pub title: &'static str,
+    pub short_stack: &'static str,
+    pub tagline: &'static str,
+    pub summary: &'static str,
+    pub stack: &'static [&'static str],
+    pub preview_img: &'static str,
+    pub repo_url: &'static str,
+    pub demo_url: Option<&'static str>,
+    pub year: &'static str,
+}
+
+pub const PORTFOLIO_PROJECTS: &[PortfolioProject] = &[PortfolioProject {
+    num: "01",
+    title: "SUWS-slide",
+    short_stack: "Rust · Leptos 0.8",
+    tagline: "Chromeless slide decks, SVG charts & Web Audio engine.",
+    summary: "Chromeless slide decks, analytics dashboards, 16 native SVG charts, and real-device Web Audio visualizers in Rust/WASM.",
+    stack: &["Rust", "Leptos 0.8", "Tailwind v4", "WASM", "Web Audio"],
+    preview_img: "/images/portfolio/suws-slide-icon.svg",
+    repo_url: "https://github.com/susenayw/SUWS-slide",
+    demo_url: Some("/demos/suws-slide.html"),
+    year: "2026",
+}];
+
 pub const NAME: &str = "SUWS";
 pub const ALL_ASA_PANEL_COUNT: usize = 50;
 
