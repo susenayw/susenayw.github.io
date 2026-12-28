@@ -108,7 +108,7 @@ pub const PORTFOLIO_PROJECTS: &[PortfolioProject] = &[PortfolioProject {
     stack: &["Rust", "Leptos 0.8", "Tailwind v4", "WASM", "Web Audio"],
     preview_img: "/images/portfolio/suws-slide-icon.svg",
     repo_url: "https://github.com/susenayw/SUWS-slide",
-    demo_url: Some("/demos/suws-slide.html?v=2"),
+    demo_url: Some("/demos/suws-slide.html?v=3"),
     year: "2026",
 }];
 
