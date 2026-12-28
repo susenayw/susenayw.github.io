@@ -5,20 +5,24 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, MouseEvent, PointerEvent, Window};
 
+use crate::data::{palette_by_id, parse_hex_rgb};
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DemoId {
     KineticType,
     CurveLab,
     VerletMesh,
     BoidsSwarm,
+    ThemeStudio,
 }
 
 impl DemoId {
-    pub const ALL: [DemoId; 4] = [
+    pub const ALL: [DemoId; 5] = [
         DemoId::KineticType,
         DemoId::CurveLab,
         DemoId::VerletMesh,
         DemoId::BoidsSwarm,
+        DemoId::ThemeStudio,
     ];
 
     pub fn num(self) -> &'static str {
@@ -27,6 +31,7 @@ impl DemoId {
             DemoId::CurveLab => "02",
             DemoId::VerletMesh => "03",
             DemoId::BoidsSwarm => "04",
+            DemoId::ThemeStudio => "05",
         }
     }
 
@@ -36,6 +41,7 @@ impl DemoId {
             DemoId::CurveLab => "Curve Lab",
             DemoId::VerletMesh => "Verlet Mesh",
             DemoId::BoidsSwarm => "Boids Swarm",
+            DemoId::ThemeStudio => "Theme Studio",
         }
     }
 
@@ -43,8 +49,9 @@ impl DemoId {
         match self {
             DemoId::KineticType => "Spring-physics typography · Hover to warp, click to blast",
             DemoId::CurveLab => "Live easing & spring solver · Click to replay, switch curves",
-            DemoId::VerletMesh => "Rust Verlet fabric · Drag to whip, tension glows rose-pink",
+            DemoId::VerletMesh => "Rust Verlet fabric · Drag to whip, tension glows accent",
             DemoId::BoidsSwarm => "260-agent flocking needles · Move to guide, click to scatter",
+            DemoId::ThemeStudio => "10 WCAG AA palettes, polarity, custom accent & corner geometry",
         }
     }
 
@@ -54,6 +61,7 @@ impl DemoId {
             DemoId::CurveLab => "Easing & spring solver",
             DemoId::VerletMesh => "Interactive cloth mesh",
             DemoId::BoidsSwarm => "Flocking needle swarm",
+            DemoId::ThemeStudio => "Palettes, polarity & geometry",
         }
     }
 
@@ -167,6 +175,30 @@ impl DemoId {
   </g>
 </svg>"#
             }
+            DemoId::ThemeStudio => {
+                r##"<svg class="pg-svg pg-svg-theme" viewBox="0 0 280 112" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect x="28" y="20" width="42" height="72" rx="8" fill="#141418" stroke="currentColor" stroke-opacity="0.24" stroke-width="1.2"/>
+  <rect x="35" y="28" width="28" height="10" rx="3" fill="#f43f5e"/>
+  <rect x="35" y="44" width="28" height="4" rx="2" fill="currentColor" opacity="0.5"/>
+  <rect x="35" y="53" width="20" height="4" rx="2" fill="currentColor" opacity="0.28"/>
+
+  <rect x="78" y="20" width="42" height="72" rx="8" fill="#121722" stroke="currentColor" stroke-opacity="0.24" stroke-width="1.2"/>
+  <rect x="85" y="28" width="28" height="10" rx="3" fill="#60a5fa"/>
+  <rect x="85" y="44" width="28" height="4" rx="2" fill="currentColor" opacity="0.5"/>
+  <rect x="85" y="53" width="20" height="4" rx="2" fill="currentColor" opacity="0.28"/>
+
+  <rect x="128" y="20" width="42" height="72" rx="8" fill="#111b17" stroke="currentColor" stroke-opacity="0.24" stroke-width="1.2"/>
+  <rect x="135" y="28" width="28" height="10" rx="3" fill="#34d399"/>
+  <rect x="135" y="44" width="28" height="4" rx="2" fill="currentColor" opacity="0.5"/>
+  <rect x="135" y="53" width="20" height="4" rx="2" fill="currentColor" opacity="0.28"/>
+
+  <rect x="178" y="20" width="74" height="72" rx="8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.4"/>
+  <circle cx="198" cy="44" r="10" fill="var(--accent)"/>
+  <circle cx="220" cy="44" r="10" fill="currentColor" opacity="0.2"/>
+  <rect x="188" y="64" width="54" height="5" rx="2.5" fill="currentColor" opacity="0.55"/>
+  <rect x="188" y="75" width="36" height="5" rx="2.5" fill="var(--accent)" opacity="0.8"/>
+</svg>"##
+            }
         }
     }
 }
@@ -226,11 +258,46 @@ fn is_dark_theme() -> bool {
         .is_none_or(|t| t != "light")
 }
 
-fn palette(dark: bool) -> (&'static str, &'static str, &'static str, &'static str) {
+fn active_palette_spec() -> &'static crate::data::ThemePaletteSpec {
+    let id = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.document_element())
+        .and_then(|el| el.get_attribute("data-palette"))
+        .unwrap_or_default();
+    palette_by_id(&id)
+}
+
+fn active_custom_accent() -> Option<String> {
+    web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.document_element())
+        .and_then(|el| el.get_attribute("data-custom-accent"))
+        .filter(|v| !v.is_empty())
+}
+
+fn palette(dark: bool) -> (String, &'static str, String, &'static str) {
+    let spec = active_palette_spec();
+    let accent = active_custom_accent().unwrap_or_else(|| {
+        if dark {
+            spec.dark_accent.to_string()
+        } else {
+            spec.light_accent.to_string()
+        }
+    });
     if dark {
-        ("#0c0c0e", "#f2f2f5", "#f43f5e", "rgba(255,255,255,0.12)")
+        (
+            spec.dark_bg.to_string(),
+            "#f2f2f5",
+            accent,
+            "rgba(255,255,255,0.12)",
+        )
     } else {
-        ("#f4f4f6", "#141416", "#e11d48", "rgba(15,15,18,0.12)")
+        (
+            spec.light_bg.to_string(),
+            "#141416",
+            accent,
+            "rgba(15,15,18,0.12)",
+        )
     }
 }
 
@@ -241,11 +308,18 @@ fn mix_ink_pink(t: f64, dark: bool) -> String {
     } else {
         (20.0, 20.0, 22.0)
     };
-    let (r1, g1, b1) = if dark {
-        (244.0, 63.0, 94.0)
-    } else {
-        (225.0, 29.0, 72.0)
-    };
+    let spec = active_palette_spec();
+    let (r1, g1, b1) = active_custom_accent()
+        .and_then(|hex| parse_hex_rgb(&hex))
+        .map(|(r, g, b)| (f64::from(r), f64::from(g), f64::from(b)))
+        .unwrap_or_else(|| {
+            let (r, g, b) = if dark {
+                spec.dark_accent_rgb
+            } else {
+                spec.light_accent_rgb
+            };
+            (f64::from(r), f64::from(g), f64::from(b))
+        });
     let r = (r0 + (r1 - r0) * t).round() as u8;
     let g = (g0 + (g1 - g0) * t).round() as u8;
     let b = (b0 + (b1 - b0) * t).round() as u8;
@@ -534,6 +608,9 @@ fn build_boids(w: f64, h: f64) -> Vec<Boid> {
 
 // ==================== RUNNER ====================
 pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
+    if demo == DemoId::ThemeStudio {
+        return;
+    }
     let Some(win) = web_sys::window() else { return };
     let Some(doc) = win.document() else { return };
     let Some(canvas_el) = doc.get_element_by_id("demoCanvas") else {
@@ -599,7 +676,7 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
                 DemoId::KineticType => s.blast_seq = s.blast_seq.wrapping_add(1),
                 DemoId::CurveLab => s.replay_seq = s.replay_seq.wrapping_add(1),
                 DemoId::BoidsSwarm => s.scatter_seq = s.scatter_seq.wrapping_add(1),
-                DemoId::VerletMesh => {}
+                DemoId::VerletMesh | DemoId::ThemeStudio => {}
             }
         });
         let _ = canvas
@@ -667,7 +744,9 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
         }
         let (w, h) = size_canvas(&win_raf, &canvas, &ctx);
         let dark = is_dark_theme();
-        let (bg, ink, accent, muted) = palette(dark);
+        let (bg_s, ink, accent_s, muted) = palette(dark);
+        let bg = bg_s.as_str();
+        let accent = accent_s.as_str();
 
         ctx.set_fill_style_str(bg);
         ctx.fill_rect(0.0, 0.0, w, h);
@@ -1189,6 +1268,7 @@ pub fn start_demo_loop(demo: DemoId, state: Rc<RefCell<DemoControlState>>) {
                     ctx.stroke();
                 }
             }
+            DemoId::ThemeStudio => {}
         }
 
         if let Some(cb) = raf_cell.borrow().as_ref() {

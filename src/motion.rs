@@ -28,6 +28,7 @@ pub struct MotionController {
     dot_field: DotField,
     reduced_motion: bool,
     current_theme: String,
+    accent_rgb: (f32, f32, f32),
     active_page: PageId,
     panels: HashMap<String, PanelList>,
     top_z: Rc<RefCell<i32>>,
@@ -38,10 +39,16 @@ pub struct MotionController {
 
 impl MotionController {
     pub fn new(w: f32, h: f32, reduced_motion: bool, theme: &str) -> Self {
+        let accent_rgb = if theme == "light" {
+            (190.0, 18.0, 60.0)
+        } else {
+            (244.0, 63.0, 94.0)
+        };
         Self {
             dot_field: DotField::new(w, h, 20.0),
             reduced_motion,
             current_theme: theme.to_string(),
+            accent_rgb,
             active_page: PageId::Home,
             panels: HashMap::new(),
             top_z: Rc::new(RefCell::new(10)),
@@ -55,6 +62,10 @@ impl MotionController {
         self.current_theme = theme.to_string();
     }
 
+    pub fn set_accent_rgb(&mut self, rgb: (f32, f32, f32)) {
+        self.accent_rgb = rgb;
+    }
+
     pub fn pulse(&mut self, x: f32, y: f32) {
         if let Some(win) = web_sys::window()
             && let Some(perf) = win.performance()
@@ -64,22 +75,23 @@ impl MotionController {
     }
 }
 
-fn mix_dot_color(t: f32, dark: bool) -> String {
+fn mix_dot_color(t: f32, dark: bool, accent_rgb: (f32, f32, f32)) -> String {
     if t <= 0.01 {
         return if dark { "#EAEAEF" } else { "#0F0F0F" }.to_string();
     }
+    let (r1, g1, b1) = accent_rgb;
     if t >= 0.99 {
-        return if dark { "#F43F5E" } else { "#E11D48" }.to_string();
+        return format!(
+            "rgb({},{},{})",
+            r1.round() as u8,
+            g1.round() as u8,
+            b1.round() as u8
+        );
     }
     let (r0, g0, b0) = if dark {
         (234.0, 234.0, 239.0)
     } else {
         (15.0, 15.0, 15.0)
-    };
-    let (r1, g1, b1) = if dark {
-        (244.0, 63.0, 94.0)
-    } else {
-        (225.0, 29.0, 72.0)
     };
     let r = (r0 + (r1 - r0) * t).round() as u8;
     let g = (g0 + (g1 - g0) * t).round() as u8;
@@ -226,9 +238,9 @@ pub fn setup_canvas_and_panels(ctrl: Rc<RefCell<MotionController>>) {
                 .unwrap_or(800.0);
             ctx_loop.clear_rect(0.0, 0.0, w, h);
 
-            let (dark, reduced) = {
+            let (dark, reduced, accent_rgb) = {
                 let c = ctrl_loop.borrow();
-                (c.current_theme == "dark", c.reduced_motion)
+                (c.current_theme == "dark", c.reduced_motion, c.accent_rgb)
             };
 
             {
@@ -242,7 +254,7 @@ pub fn setup_canvas_and_panels(ctrl: Rc<RefCell<MotionController>>) {
                     let alpha = f64::from(data[i + 3]);
                     let pink_mix = data[i + 4];
                     ctx_loop.set_global_alpha(alpha);
-                    ctx_loop.set_fill_style_str(&mix_dot_color(pink_mix, dark));
+                    ctx_loop.set_fill_style_str(&mix_dot_color(pink_mix, dark, accent_rgb));
                     ctx_loop.begin_path();
                     let _ = ctx_loop.arc(x, y, r, 0.0, std::f64::consts::TAU);
                     ctx_loop.fill();

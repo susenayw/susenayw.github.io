@@ -4,11 +4,12 @@ use std::rc::Rc;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
-use web_sys::{Element, HtmlDialogElement, KeyboardEvent, MouseEvent, WheelEvent};
+use web_sys::{Element, HtmlDialogElement, HtmlElement, KeyboardEvent, MouseEvent, WheelEvent};
 
 use crate::data::{
     AVATAR, BIO, CHIPS, CONTRIBUTION_DAYS, EMAIL, FOCUS, HANDLE, NAME, PORTFOLIO_PROJECTS, PageId,
-    ROLE, SOCIALS, SPOKEN_LANGUAGES, STATS_CONTRIBUTIONS, STATS_FOLLOWERS, STATS_REPOS, TOOLBOX,
+    ROLE, SOCIALS, SPOKEN_LANGUAGES, STATS_CONTRIBUTIONS, STATS_FOLLOWERS, STATS_REPOS,
+    THEME_PALETTES, TOOLBOX, contrast_fg_for_hex, palette_by_id, parse_hex_rgb,
 };
 use crate::icons::icon_svg;
 use crate::motion::{
@@ -123,8 +124,26 @@ pub fn App() -> impl IntoView {
         .and_then(|s| s.get_item("suws-theme").ok().flatten())
         .filter(|v| v == "light")
         .unwrap_or_else(|| "dark".to_string());
+    let initial_palette = web_sys::window()
+        .and_then(|w| w.local_storage().ok().flatten())
+        .and_then(|s| s.get_item("suws-palette").ok().flatten())
+        .filter(|v| THEME_PALETTES.iter().any(|p| p.id == v))
+        .unwrap_or_else(|| "obsidian-crimson".to_string());
+    let initial_radius = web_sys::window()
+        .and_then(|w| w.local_storage().ok().flatten())
+        .and_then(|s| s.get_item("suws-radius").ok().flatten())
+        .filter(|v| matches!(v.as_str(), "sharp" | "crisp" | "soft"))
+        .unwrap_or_else(|| "crisp".to_string());
+    let initial_custom_accent = web_sys::window()
+        .and_then(|w| w.local_storage().ok().flatten())
+        .and_then(|s| s.get_item("suws-custom-accent").ok().flatten())
+        .filter(|v| parse_hex_rgb(v).is_some())
+        .unwrap_or_default();
 
     let (theme, set_theme) = signal(initial_theme.clone());
+    let (palette_id, set_palette_id) = signal(initial_palette.clone());
+    let (radius_mode, set_radius_mode) = signal(initial_radius.clone());
+    let (custom_accent, set_custom_accent) = signal(initial_custom_accent.clone());
     let (cal_readout, set_cal_readout) = signal(default_cal_prompt().to_string());
     let (toast_msg, set_toast_msg) = signal(String::new());
     let (toast_show, set_toast_show) = signal(false);
@@ -150,21 +169,113 @@ pub fn App() -> impl IntoView {
         &initial_theme,
     ))));
 
-    let apply_theme = move |next: &str| {
-        set_theme.set(next.to_string());
-        ctrl.with_value(|c| c.borrow_mut().set_theme(next));
+    let sync_theme_dom = move |mode: &str, pal: &str, rad: &str, custom: &str| {
+        let spec = palette_by_id(pal);
+        let accent_rgb = if !custom.is_empty()
+            && let Some((r, g, b)) = parse_hex_rgb(custom)
+        {
+            (f32::from(r), f32::from(g), f32::from(b))
+        } else if mode == "light" {
+            spec.light_accent_rgb
+        } else {
+            spec.dark_accent_rgb
+        };
+        ctrl.with_value(|c| {
+            let mut m = c.borrow_mut();
+            m.set_theme(mode);
+            m.set_accent_rgb(accent_rgb);
+        });
         if let Some(win) = web_sys::window() {
             if let Some(doc) = win.document()
                 && let Some(root) = doc.document_element()
             {
-                let _ = root.set_attribute("data-theme", next);
+                let _ = root.set_attribute("data-theme", mode);
+                let _ = root.set_attribute("data-palette", pal);
+                let _ = root.set_attribute("data-radius", rad);
+                let _ = root.set_attribute("data-custom-accent", custom);
+                if let Ok(root_html) = root.dyn_into::<HtmlElement>() {
+                    let style = root_html.style();
+                    if custom.is_empty() {
+                        let _ = style.remove_property("--accent");
+                        let _ = style.remove_property("--accent-solid");
+                        let _ = style.remove_property("--accent-fg");
+                        let _ = style.remove_property("--accent-pale");
+                        let _ = style.remove_property("--accent-soft");
+                    } else {
+                        let fg = contrast_fg_for_hex(custom);
+                        let _ = style.set_property("--accent", custom);
+                        let _ = style.set_property("--accent-solid", custom);
+                        let _ = style.set_property("--accent-fg", fg);
+                        let _ = style.set_property(
+                            "--accent-pale",
+                            &format!("color-mix(in oklab, {custom} 16%, transparent)"),
+                        );
+                        let _ = style.set_property(
+                            "--accent-soft",
+                            &format!("color-mix(in oklab, {custom} 78%, var(--ink))"),
+                        );
+                    }
+                }
             }
             if let Ok(Some(st)) = win.local_storage() {
-                let _ = st.set_item("suws-theme", next);
+                let _ = st.set_item("suws-theme", mode);
+                let _ = st.set_item("suws-palette", pal);
+                let _ = st.set_item("suws-radius", rad);
+                let _ = st.set_item("suws-custom-accent", custom);
             }
         }
     };
-    apply_theme(&initial_theme);
+
+    let apply_theme = move |next: &str| {
+        set_theme.set(next.to_string());
+        sync_theme_dom(
+            next,
+            &palette_id.get_untracked(),
+            &radius_mode.get_untracked(),
+            &custom_accent.get_untracked(),
+        );
+    };
+    let apply_palette = move |next: &str| {
+        set_palette_id.set(next.to_string());
+        set_custom_accent.set(String::new());
+        sync_theme_dom(
+            &theme.get_untracked(),
+            next,
+            &radius_mode.get_untracked(),
+            "",
+        );
+    };
+    let apply_radius = move |next: &str| {
+        set_radius_mode.set(next.to_string());
+        sync_theme_dom(
+            &theme.get_untracked(),
+            &palette_id.get_untracked(),
+            next,
+            &custom_accent.get_untracked(),
+        );
+    };
+    let apply_custom_accent = move |next: &str| {
+        set_custom_accent.set(next.to_string());
+        sync_theme_dom(
+            &theme.get_untracked(),
+            &palette_id.get_untracked(),
+            &radius_mode.get_untracked(),
+            next,
+        );
+    };
+    let reset_theme_defaults = move || {
+        set_theme.set("dark".to_string());
+        set_palette_id.set("obsidian-crimson".to_string());
+        set_radius_mode.set("crisp".to_string());
+        set_custom_accent.set(String::new());
+        sync_theme_dom("dark", "obsidian-crimson", "crisp", "");
+    };
+    sync_theme_dom(
+        &initial_theme,
+        &initial_palette,
+        &initial_radius,
+        &initial_custom_accent,
+    );
 
     let toast_timer = StoredValue::new_local(None::<i32>);
     let show_toast = move |msg: &str| {
@@ -348,6 +459,11 @@ pub fn App() -> impl IntoView {
         set_in_playground.set(true);
         set_pg_transition.set("to-playground");
         if let Some(win) = web_sys::window() {
+            if let Some(doc) = win.document()
+                && let Ok(Some(stage)) = doc.query_selector(".stage")
+            {
+                stage.set_scroll_top(0);
+            }
             pg_timer.update_value(|tid| {
                 if let Some(id) = tid.take() {
                     win.clear_timeout_with_handle(id);
@@ -376,6 +492,11 @@ pub fn App() -> impl IntoView {
         set_in_playground.set(false);
         set_pg_transition.set("to-portfolio");
         if let Some(win) = web_sys::window() {
+            if let Some(doc) = win.document()
+                && let Ok(Some(stage)) = doc.query_selector(".stage")
+            {
+                stage.set_scroll_top(0);
+            }
             pg_timer.update_value(|tid| {
                 if let Some(id) = tid.take() {
                     win.clear_timeout_with_handle(id);
@@ -622,6 +743,15 @@ pub fn App() -> impl IntoView {
             let swipe_start = swipe_start.clone();
             move |e: web_sys::PointerEvent| {
                 if e.pointer_type() == "touch" {
+                    let in_horiz_strip = e
+                        .target()
+                        .and_then(|t| t.dyn_into::<Element>().ok())
+                        .and_then(|el| el.closest(".porto-index").ok().flatten())
+                        .is_some();
+                    if in_horiz_strip {
+                        *swipe_start.borrow_mut() = None;
+                        return;
+                    }
                     *swipe_start.borrow_mut() =
                         Some((f64::from(e.client_x()), f64::from(e.client_y())));
                 }
@@ -792,15 +922,17 @@ pub fn App() -> impl IntoView {
                             </button>
                         }.into_any()
                     } else {
-                        let page = current_page.get();
-                        let idx = format!("0{}", page.index() + 1);
-                        let lbl = page.label();
                         view! {
-                            <span class="mobile-page-pill" aria-live="polite">
-                                <span class="mobile-page-dot" aria-hidden="true"></span>
-                                <span class="mobile-page-num">{idx}</span>
-                                <span class="mobile-page-name">{lbl}</span>
-                            </span>
+                            <div class="mobile-brand-lockup">
+                                <button
+                                    type="button"
+                                    class="mobile-brand-mark"
+                                    aria-label="Go to Home"
+                                    on:click=move |_| navigate(PageId::Home, None)
+                                >
+                                    {NAME}
+                                </button>
+                            </div>
                         }.into_any()
                     }}
                 </div>
@@ -1173,7 +1305,7 @@ pub fn App() -> impl IntoView {
                             >
                                 <span class="pg-enter-copy">
                                     <span class="pg-enter-label">"Playground"</span>
-                                    <span class="pg-enter-meta">"4 interactive motion demos"</span>
+                                    <span class="pg-enter-meta">"Motion physics & theme lab"</span>
                                 </span>
                                 <span class="pg-arrow-kbd" aria-hidden="true">"→"</span>
                             </button>
@@ -1201,7 +1333,8 @@ pub fn App() -> impl IntoView {
                                 <div class="porto-row-soon" aria-hidden="true">
                                     <span class="porto-row-num">{format!("{:02}", PORTFOLIO_PROJECTS.len() + 1)}</span>
                                     <span class="porto-row-soon-text">
-                                        "More shipping soon"
+                                        <span class="porto-soon-full">"More shipping soon"</span>
+                                        <span class="porto-soon-short">"More soon"</span>
                                         <span class="coming-dots"><span>"."</span><span>"."</span><span>"."</span></span>
                                     </span>
                                 </div>
@@ -1280,7 +1413,7 @@ pub fn App() -> impl IntoView {
                     <div class="subpage-stack">
                         <div class="subpage-head">
                             <h1 class="subpage-title">{kinetic_chars("Playground")}</h1>
-                            <p class="subpage-lead"><span class="mg-mask"><span class="mg-line">"Interactive motion studies & Rust/WASM physics."</span></span></p>
+                            <p class="subpage-lead"><span class="mg-mask"><span class="mg-line">"Interactive motion physics & live theme calibration."</span></span></p>
                         </div>
                         <div class="pg-grid" role="region" aria-label="Motion experiments">
                             {DemoId::ALL.into_iter().enumerate().map(|(i, demo)| view! {
@@ -1437,20 +1570,34 @@ pub fn App() -> impl IntoView {
             }}
         </Show>
 
-        // Full-screen interactive motion demo overlay (outside .site so it owns top z-index & pointer events)
+        // Full-screen interactive motion demo & Theme Studio overlay (outside .site so it owns top z-index & pointer events)
         <Show when=move || active_demo.get().is_some()>
             {move || {
                 let demo = active_demo.get().unwrap_or(DemoId::KineticType);
+                let is_theme_studio = demo == DemoId::ThemeStudio;
                 view! {
                     <div
-                        class=move || if demo_closing.get() { "demo-fullscreen is-closing" } else { "demo-fullscreen" }
+                        class=move || {
+                            let base = if is_theme_studio {
+                                "demo-fullscreen is-theme-studio"
+                            } else {
+                                "demo-fullscreen"
+                            };
+                            if demo_closing.get() {
+                                format!("{base} is-closing")
+                            } else {
+                                base.to_string()
+                            }
+                        }
                         id="demoFullscreen"
                         role="region"
                         aria-label=demo.title()
                     >
-                        <canvas class="demo-canvas" id="demoCanvas"></canvas>
+                        {(!is_theme_studio).then(|| view! {
+                            <canvas class="demo-canvas" id="demoCanvas"></canvas>
+                        })}
 
-                        <div class="demo-topbar">
+                        <div class=if is_theme_studio { "demo-topbar theme-studio-topbar" } else { "demo-topbar" }>
                             <button
                                 type="button"
                                 class="demo-back-btn"
@@ -1472,177 +1619,360 @@ pub fn App() -> impl IntoView {
                             </div>
                         </div>
 
-                        <div class="demo-hud" role="toolbar" aria-label="Demo controls">
-                            {match demo {
-                                DemoId::KineticType => view! {
-                                    <input
-                                        type="text"
-                                        class="demo-hud-input"
-                                        id="demoWordInput"
-                                        maxlength="10"
-                                        aria-label="Type word"
-                                        placeholder="SUWS"
-                                        prop:value=move || demo_word.get()
-                                        on:input=move |e| {
-                                            let val = event_target_value(&e);
-                                            set_demo_word.set(val.clone());
-                                            demo_ctrl.with_value(|slot| {
-                                                if let Some(st) = slot {
-                                                    let mut s = st.borrow_mut();
-                                                    s.word = val;
-                                                    s.word_dirty = true;
+                        {if is_theme_studio {
+                            view! {
+                                <div class="theme-studio-scroll">
+                                    <div class="theme-studio-wrap">
+                                        <div class="ts-head">
+                                            <h1 class="ts-title">"Theme Studio"</h1>
+                                            <p class="ts-lead">"Calibrate polarity, WCAG AA palette, custom accent, and corner geometry live across the entire site."</p>
+                                        </div>
+
+                                        <div class="ts-grid">
+                                            <section class="ts-block" aria-label="Polarity and Geometry">
+                                                <div class="ts-row-split">
+                                                    <div class="ts-control-group">
+                                                        <h2 class="ts-label">"Polarity"</h2>
+                                                        <div class="ts-seg" role="radiogroup" aria-label="Polarity">
+                                                            <button
+                                                                type="button"
+                                                                class=move || if theme.get() == "dark" { "ts-seg-btn is-on" } else { "ts-seg-btn" }
+                                                                on:click=move |_| apply_theme("dark")
+                                                            >
+                                                                "Dark"
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                class=move || if theme.get() == "light" { "ts-seg-btn is-on" } else { "ts-seg-btn" }
+                                                                on:click=move |_| apply_theme("light")
+                                                            >
+                                                                "Light"
+                                                            </button>
+                                                        </div>
+                                                    </div>
+
+                                                    <div class="ts-control-group">
+                                                        <h2 class="ts-label">"Corners"</h2>
+                                                        <div class="ts-seg" role="radiogroup" aria-label="Corner radius">
+                                                            {[("sharp", "Sharp"), ("crisp", "Crisp"), ("soft", "Soft")].into_iter().map(|(id, lbl)| {
+                                                                view! {
+                                                                    <button
+                                                                        type="button"
+                                                                        class=move || if radius_mode.get() == id { "ts-seg-btn is-on" } else { "ts-seg-btn" }
+                                                                        on:click=move |_| apply_radius(id)
+                                                                    >
+                                                                        {lbl}
+                                                                    </button>
+                                                                }
+                                                            }).collect_view()}
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div class="ts-control-group">
+                                                    <div class="ts-label-row">
+                                                        <h2 class="ts-label">"Custom Accent"</h2>
+                                                        {move || (!custom_accent.get().is_empty()).then(|| view! {
+                                                            <button
+                                                                type="button"
+                                                                class="ts-text-action"
+                                                                on:click=move |_| {
+                                                                    apply_custom_accent("");
+                                                                    show_toast("Palette accent restored");
+                                                                }
+                                                            >
+                                                                "Clear override"
+                                                            </button>
+                                                        })}
+                                                    </div>
+                                                    <div class="ts-accent-row">
+                                                        <label class="ts-color-picker">
+                                                            <input
+                                                                type="color"
+                                                                class="ts-color-input"
+                                                                aria-label="Pick custom accent color"
+                                                                prop:value=move || {
+                                                                    let c = custom_accent.get();
+                                                                    if !c.is_empty() {
+                                                                        c
+                                                                    } else {
+                                                                        let spec = palette_by_id(&palette_id.get());
+                                                                        if theme.get() == "light" {
+                                                                            spec.light_accent.to_string()
+                                                                        } else {
+                                                                            spec.dark_accent.to_string()
+                                                                        }
+                                                                    }
+                                                                }
+                                                                on:input=move |e| {
+                                                                    let val = event_target_value(&e);
+                                                                    apply_custom_accent(&val);
+                                                                }
+                                                            />
+                                                            <span class="ts-color-hex">
+                                                                {move || {
+                                                                    let c = custom_accent.get();
+                                                                    if !c.is_empty() {
+                                                                        c.to_uppercase()
+                                                                    } else {
+                                                                        let spec = palette_by_id(&palette_id.get());
+                                                                        if theme.get() == "light" {
+                                                                            spec.light_accent.to_uppercase()
+                                                                        } else {
+                                                                            spec.dark_accent.to_uppercase()
+                                                                        }
+                                                                    }
+                                                                }}
+                                                            </span>
+                                                        </label>
+                                                        <button
+                                                            type="button"
+                                                            class="ts-reset-btn"
+                                                            on:click=move |_| {
+                                                                reset_theme_defaults();
+                                                                show_toast("Reset to Obsidian Crimson");
+                                                            }
+                                                        >
+                                                            "Reset default"
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </section>
+
+                                            <section class="ts-block" aria-label="WCAG AA Palettes">
+                                                <h2 class="ts-label">"WCAG AA Palettes (10 themes)"</h2>
+                                                <div class="ts-palette-grid">
+                                                    {THEME_PALETTES.iter().map(|pal| {
+                                                        let pid = pal.id;
+                                                        let lbl = pal.label;
+                                                        let vibe = pal.vibe;
+                                                        view! {
+                                                            <button
+                                                                type="button"
+                                                                class=move || if palette_id.get() == pid && custom_accent.get().is_empty() { "ts-pal-card is-on" } else { "ts-pal-card" }
+                                                                on:click=move |_| {
+                                                                    apply_palette(pid);
+                                                                    show_toast(lbl);
+                                                                }
+                                                            >
+                                                                <span class="ts-swatches" aria-hidden="true">
+                                                                    <i style=move || format!("background:{}", if theme.get() == "light" { pal.light_bg } else { pal.dark_bg })></i>
+                                                                    <i style=move || format!("background:{}", if theme.get() == "light" { pal.light_surface } else { pal.dark_surface })></i>
+                                                                    <i style=move || format!("background:{}", if theme.get() == "light" { pal.light_accent } else { pal.dark_accent })></i>
+                                                                </span>
+                                                                <span class="ts-pal-copy">
+                                                                    <span class="ts-pal-name">{lbl}</span>
+                                                                    <span class="ts-pal-vibe">{vibe}</span>
+                                                                </span>
+                                                            </button>
+                                                        }
+                                                    }).collect_view()}
+                                                </div>
+                                            </section>
+                                        </div>
+
+                                        <section class="ts-specimen" aria-label="Live contrast specimen">
+                                            <div class="ts-spec-head">
+                                                <h2 class="ts-spec-title">"Live surface calibration"</h2>
+                                                <span class="ts-spec-meta">
+                                                    {move || {
+                                                        let spec = palette_by_id(&palette_id.get());
+                                                        let pol = if theme.get() == "light" { "Light" } else { "Dark" };
+                                                        format!("{} · {}", spec.label, pol)
+                                                    }}
+                                                </span>
+                                            </div>
+                                            <p class="ts-spec-body">"Tonal surface stepping, crisp 1px hairlines, and readable contrast applied across Home, Focus, Toolbox, Activity, Portfolio, and Playground."</p>
+                                            <div class="ts-spec-actions">
+                                                <button
+                                                    type="button"
+                                                    class="porto-btn porto-btn-primary"
+                                                    on:click=move |_| close_demo()
+                                                >
+                                                    "Apply & Back"
+                                                </button>
+                                                <span class="ts-spec-chip">"Dot ripples synced"</span>
+                                            </div>
+                                        </section>
+                                    </div>
+                                </div>
+                            }.into_any()
+                        } else {
+                            view! {
+                                <div class="demo-hud" role="toolbar" aria-label="Demo controls">
+                                    {match demo {
+                                        DemoId::KineticType => view! {
+                                            <input
+                                                type="text"
+                                                class="demo-hud-input"
+                                                id="demoWordInput"
+                                                maxlength="10"
+                                                aria-label="Type word"
+                                                placeholder="SUWS"
+                                                prop:value=move || demo_word.get()
+                                                on:input=move |e| {
+                                                    let val = event_target_value(&e);
+                                                    set_demo_word.set(val.clone());
+                                                    demo_ctrl.with_value(|slot| {
+                                                        if let Some(st) = slot {
+                                                            let mut s = st.borrow_mut();
+                                                            s.word = val;
+                                                            s.word_dirty = true;
+                                                        }
+                                                    });
                                                 }
-                                            });
-                                        }
-                                    />
-                                    <button
-                                        type="button"
-                                        class="demo-hud-btn"
-                                        on:click=move |_| {
-                                            demo_ctrl.with_value(|slot| {
-                                                if let Some(st) = slot {
-                                                    let mut s = st.borrow_mut();
-                                                    s.blast_seq = s.blast_seq.wrapping_add(1);
+                                            />
+                                            <button
+                                                type="button"
+                                                class="demo-hud-btn"
+                                                on:click=move |_| {
+                                                    demo_ctrl.with_value(|slot| {
+                                                        if let Some(st) = slot {
+                                                            let mut s = st.borrow_mut();
+                                                            s.blast_seq = s.blast_seq.wrapping_add(1);
+                                                        }
+                                                    });
                                                 }
-                                            });
-                                        }
-                                    >
-                                        "Blast"
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class=move || if demo_snappy.get() { "demo-hud-btn is-on" } else { "demo-hud-btn" }
-                                        on:click=move |_| {
-                                            let next = !demo_snappy.get_untracked();
-                                            set_demo_snappy.set(next);
-                                            demo_ctrl.with_value(|slot| {
-                                                if let Some(st) = slot {
-                                                    st.borrow_mut().spring_snappy = next;
+                                            >
+                                                "Blast"
+                                            </button>
+                                            <button
+                                                type="button"
+                                                class=move || if demo_snappy.get() { "demo-hud-btn is-on" } else { "demo-hud-btn" }
+                                                on:click=move |_| {
+                                                    let next = !demo_snappy.get_untracked();
+                                                    set_demo_snappy.set(next);
+                                                    demo_ctrl.with_value(|slot| {
+                                                        if let Some(st) = slot {
+                                                            st.borrow_mut().spring_snappy = next;
+                                                        }
+                                                    });
                                                 }
-                                            });
-                                        }
-                                    >
-                                        {move || if demo_snappy.get() { "Spring: Snappy" } else { "Spring: Soft" }}
-                                    </button>
-                                }.into_any(),
-                                DemoId::CurveLab => view! {
-                                    {[
-                                        (0_u8, "Expo Out"),
-                                        (1_u8, "Whip Snap"),
-                                        (2_u8, "Spring"),
-                                        (3_u8, "Bounce"),
-                                    ].into_iter().map(|(idx, label)| view! {
-                                        <button
-                                            type="button"
-                                            class=move || if demo_preset.get() == idx { "demo-hud-btn is-on" } else { "demo-hud-btn" }
-                                            on:click=move |_| {
-                                                set_demo_preset.set(idx);
-                                                demo_ctrl.with_value(|slot| {
-                                                    if let Some(st) = slot {
-                                                        let mut s = st.borrow_mut();
-                                                        s.curve_preset = idx;
-                                                        s.replay_seq = s.replay_seq.wrapping_add(1);
+                                            >
+                                                {move || if demo_snappy.get() { "Spring: Snappy" } else { "Spring: Soft" }}
+                                            </button>
+                                        }.into_any(),
+                                        DemoId::CurveLab => view! {
+                                            {[
+                                                (0_u8, "Expo Out"),
+                                                (1_u8, "Whip Snap"),
+                                                (2_u8, "Spring"),
+                                                (3_u8, "Bounce"),
+                                            ].into_iter().map(|(idx, label)| view! {
+                                                <button
+                                                    type="button"
+                                                    class=move || if demo_preset.get() == idx { "demo-hud-btn is-on" } else { "demo-hud-btn" }
+                                                    on:click=move |_| {
+                                                        set_demo_preset.set(idx);
+                                                        demo_ctrl.with_value(|slot| {
+                                                            if let Some(st) = slot {
+                                                                let mut s = st.borrow_mut();
+                                                                s.curve_preset = idx;
+                                                                s.replay_seq = s.replay_seq.wrapping_add(1);
+                                                            }
+                                                        });
                                                     }
-                                                });
-                                            }
-                                        >
-                                            {label}
-                                        </button>
-                                    }).collect_view()}
-                                    <button
-                                        type="button"
-                                        class="demo-hud-btn"
-                                        on:click=move |_| {
-                                            demo_ctrl.with_value(|slot| {
-                                                if let Some(st) = slot {
-                                                    let mut s = st.borrow_mut();
-                                                    s.replay_seq = s.replay_seq.wrapping_add(1);
+                                                >
+                                                    {label}
+                                                </button>
+                                            }).collect_view()}
+                                            <button
+                                                type="button"
+                                                class="demo-hud-btn"
+                                                on:click=move |_| {
+                                                    demo_ctrl.with_value(|slot| {
+                                                        if let Some(st) = slot {
+                                                            let mut s = st.borrow_mut();
+                                                            s.replay_seq = s.replay_seq.wrapping_add(1);
+                                                        }
+                                                    });
                                                 }
-                                            });
-                                        }
-                                    >
-                                        "Replay"
-                                    </button>
-                                }.into_any(),
-                                DemoId::VerletMesh => view! {
-                                    <button
-                                        type="button"
-                                        class=move || if demo_wind.get() { "demo-hud-btn is-on" } else { "demo-hud-btn" }
-                                        on:click=move |_| {
-                                            let next = !demo_wind.get_untracked();
-                                            set_demo_wind.set(next);
-                                            demo_ctrl.with_value(|slot| {
-                                                if let Some(st) = slot {
-                                                    st.borrow_mut().wind_on = next;
+                                            >
+                                                "Replay"
+                                            </button>
+                                        }.into_any(),
+                                        DemoId::VerletMesh => view! {
+                                            <button
+                                                type="button"
+                                                class=move || if demo_wind.get() { "demo-hud-btn is-on" } else { "demo-hud-btn" }
+                                                on:click=move |_| {
+                                                    let next = !demo_wind.get_untracked();
+                                                    set_demo_wind.set(next);
+                                                    demo_ctrl.with_value(|slot| {
+                                                        if let Some(st) = slot {
+                                                            st.borrow_mut().wind_on = next;
+                                                        }
+                                                    });
                                                 }
-                                            });
-                                        }
-                                    >
-                                        {move || if demo_wind.get() { "Wind: On" } else { "Wind: Off" }}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class=move || if demo_corners.get() { "demo-hud-btn is-on" } else { "demo-hud-btn" }
-                                        on:click=move |_| {
-                                            let next = !demo_corners.get_untracked();
-                                            set_demo_corners.set(next);
-                                            demo_ctrl.with_value(|slot| {
-                                                if let Some(st) = slot {
-                                                    st.borrow_mut().pin_corners_only = next;
+                                            >
+                                                {move || if demo_wind.get() { "Wind: On" } else { "Wind: Off" }}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                class=move || if demo_corners.get() { "demo-hud-btn is-on" } else { "demo-hud-btn" }
+                                                on:click=move |_| {
+                                                    let next = !demo_corners.get_untracked();
+                                                    set_demo_corners.set(next);
+                                                    demo_ctrl.with_value(|slot| {
+                                                        if let Some(st) = slot {
+                                                            st.borrow_mut().pin_corners_only = next;
+                                                        }
+                                                    });
                                                 }
-                                            });
-                                        }
-                                    >
-                                        {move || if demo_corners.get() { "Pins: 3-Pt" } else { "Pins: Top" }}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="demo-hud-btn"
-                                        on:click=move |_| {
-                                            demo_ctrl.with_value(|slot| {
-                                                if let Some(st) = slot {
-                                                    let mut s = st.borrow_mut();
-                                                    s.reset_seq = s.reset_seq.wrapping_add(1);
+                                            >
+                                                {move || if demo_corners.get() { "Pins: 3-Pt" } else { "Pins: Top" }}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                class="demo-hud-btn"
+                                                on:click=move |_| {
+                                                    demo_ctrl.with_value(|slot| {
+                                                        if let Some(st) = slot {
+                                                            let mut s = st.borrow_mut();
+                                                            s.reset_seq = s.reset_seq.wrapping_add(1);
+                                                        }
+                                                    });
                                                 }
-                                            });
-                                        }
-                                    >
-                                        "Reset"
-                                    </button>
-                                }.into_any(),
-                                DemoId::BoidsSwarm => view! {
-                                    <button
-                                        type="button"
-                                        class=move || if demo_repel.get() { "demo-hud-btn is-on" } else { "demo-hud-btn" }
-                                        on:click=move |_| {
-                                            let next = !demo_repel.get_untracked();
-                                            set_demo_repel.set(next);
-                                            demo_ctrl.with_value(|slot| {
-                                                if let Some(st) = slot {
-                                                    st.borrow_mut().repel_mode = next;
+                                            >
+                                                "Reset"
+                                            </button>
+                                        }.into_any(),
+                                        DemoId::BoidsSwarm => view! {
+                                            <button
+                                                type="button"
+                                                class=move || if demo_repel.get() { "demo-hud-btn is-on" } else { "demo-hud-btn" }
+                                                on:click=move |_| {
+                                                    let next = !demo_repel.get_untracked();
+                                                    set_demo_repel.set(next);
+                                                    demo_ctrl.with_value(|slot| {
+                                                        if let Some(st) = slot {
+                                                            st.borrow_mut().repel_mode = next;
+                                                        }
+                                                    });
                                                 }
-                                            });
-                                        }
-                                    >
-                                        {move || if demo_repel.get() { "Mode: Repel" } else { "Mode: Attract" }}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="demo-hud-btn"
-                                        on:click=move |_| {
-                                            demo_ctrl.with_value(|slot| {
-                                                if let Some(st) = slot {
-                                                    let mut s = st.borrow_mut();
-                                                    s.scatter_seq = s.scatter_seq.wrapping_add(1);
+                                            >
+                                                {move || if demo_repel.get() { "Mode: Repel" } else { "Mode: Attract" }}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                class="demo-hud-btn"
+                                                on:click=move |_| {
+                                                    demo_ctrl.with_value(|slot| {
+                                                        if let Some(st) = slot {
+                                                            let mut s = st.borrow_mut();
+                                                            s.scatter_seq = s.scatter_seq.wrapping_add(1);
+                                                        }
+                                                    });
                                                 }
-                                            });
-                                        }
-                                    >
-                                        "Scatter"
-                                    </button>
-                                }.into_any(),
-                            }}
-                        </div>
+                                            >
+                                                "Scatter"
+                                            </button>
+                                        }.into_any(),
+                                        DemoId::ThemeStudio => ().into_any(),
+                                    }}
+                                </div>
+                            }.into_any()
+                        }}
                     </div>
                 }
             }}
@@ -1730,6 +2060,19 @@ pub fn App() -> impl IntoView {
                                     </span>
                                 </span>
                                 <kbd class="cmd-kbd">{move || if theme.get() == "dark" { "DARK" } else { "LIGHT" }}</kbd>
+                            </button>
+                            <button
+                                type="button"
+                                class="cmd-item"
+                                on:click=move |_| {
+                                    close_menu_morph(Some(Box::new(move || open_demo(DemoId::ThemeStudio))));
+                                }
+                            >
+                                <span class="cmd-item-left">
+                                    <span class="cmd-item-bar" aria-hidden="true"></span>
+                                    <span class="cmd-item-name">"Theme Studio"</span>
+                                </span>
+                                <kbd class="cmd-kbd">"05"</kbd>
                             </button>
                         </div>
 

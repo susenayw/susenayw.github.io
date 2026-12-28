@@ -108,9 +108,126 @@ pub const PORTFOLIO_PROJECTS: &[PortfolioProject] = &[PortfolioProject {
     stack: &["Rust", "Leptos 0.8", "Tailwind v4", "WASM", "Web Audio"],
     preview_img: "/images/portfolio/suws-slide-icon.svg",
     repo_url: "https://github.com/susenayw/SUWS-slide",
-    demo_url: Some("/demos/suws-slide.html"),
+    demo_url: Some("/demos/suws-slide.html?v=2"),
     year: "2026",
 }];
+
+#[derive(Clone, Copy, PartialEq)]
+pub struct ThemePaletteSpec {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub vibe: &'static str,
+    pub dark_bg: &'static str,
+    pub dark_surface: &'static str,
+    pub dark_accent: &'static str,
+    pub dark_accent_rgb: (f32, f32, f32),
+    pub light_bg: &'static str,
+    pub light_surface: &'static str,
+    pub light_accent: &'static str,
+    pub light_accent_rgb: (f32, f32, f32),
+}
+
+pub const THEME_PALETTES: &[ThemePaletteSpec] = &[
+    ThemePaletteSpec {
+        id: "obsidian-crimson",
+        label: "Obsidian Crimson",
+        vibe: "Technical editorial",
+        dark_bg: "#0c0c0e",
+        dark_surface: "#141418",
+        dark_accent: "#f43f5e",
+        dark_accent_rgb: (244.0, 63.0, 94.0),
+        light_bg: "#f6f6f8",
+        light_surface: "#ececf0",
+        light_accent: "#be123c",
+        light_accent_rgb: (190.0, 18.0, 60.0),
+    },
+    ThemePaletteSpec {
+        id: "slate-cobalt",
+        label: "Slate Cobalt",
+        vibe: "Swiss systems",
+        dark_bg: "#0b0e14",
+        dark_surface: "#121722",
+        dark_accent: "#60a5fa",
+        dark_accent_rgb: (96.0, 165.0, 250.0),
+        light_bg: "#f5f7fa",
+        light_surface: "#eaeff5",
+        light_accent: "#1d4ed8",
+        light_accent_rgb: (29.0, 78.0, 216.0),
+    },
+    ThemePaletteSpec {
+        id: "pine-amber",
+        label: "Pine Amber",
+        vibe: "Architectural botanical",
+        dark_bg: "#0a110e",
+        dark_surface: "#111b17",
+        dark_accent: "#34d399",
+        dark_accent_rgb: (52.0, 211.0, 153.0),
+        light_bg: "#f4f4ee",
+        light_surface: "#e9eae0",
+        light_accent: "#065f46",
+        light_accent_rgb: (6.0, 95.0, 70.0),
+    },
+    ThemePaletteSpec {
+        id: "graphite-mono",
+        label: "Graphite Mono",
+        vibe: "Archival print",
+        dark_bg: "#0a0a0b",
+        dark_surface: "#131315",
+        dark_accent: "#f4f4f5",
+        dark_accent_rgb: (244.0, 244.0, 245.0),
+        light_bg: "#f7f6f2",
+        light_surface: "#ecebe5",
+        light_accent: "#121214",
+        light_accent_rgb: (18.0, 18.0, 20.0),
+    },
+    ThemePaletteSpec {
+        id: "sandstone-oxide",
+        label: "Sandstone Oxide",
+        vibe: "Warm terracotta",
+        dark_bg: "#12100e",
+        dark_surface: "#1b1815",
+        dark_accent: "#fb923c",
+        dark_accent_rgb: (251.0, 146.0, 60.0),
+        light_bg: "#f5efe4",
+        light_surface: "#eae2d3",
+        light_accent: "#9a3412",
+        light_accent_rgb: (154.0, 52.0, 18.0),
+    },
+];
+
+pub fn palette_by_id(id: &str) -> &'static ThemePaletteSpec {
+    THEME_PALETTES
+        .iter()
+        .find(|p| p.id == id)
+        .unwrap_or(&THEME_PALETTES[0])
+}
+
+pub fn parse_hex_rgb(hex: &str) -> Option<(u8, u8, u8)> {
+    let h = hex.trim().strip_prefix('#').unwrap_or(hex.trim());
+    if h.len() != 6 {
+        return None;
+    }
+    let r = u8::from_str_radix(&h[0..2], 16).ok()?;
+    let g = u8::from_str_radix(&h[2..4], 16).ok()?;
+    let b = u8::from_str_radix(&h[4..6], 16).ok()?;
+    Some((r, g, b))
+}
+
+pub fn contrast_fg_for_hex(hex: &str) -> &'static str {
+    let Some((r, g, b)) = parse_hex_rgb(hex) else {
+        return "#ffffff";
+    };
+    let lin = |v: u8| {
+        let s = f32::from(v) / 255.0;
+        if s <= 0.03928 {
+            s / 12.92
+        } else {
+            ((s + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    if lum > 0.34 { "#0c0c0e" } else { "#f4f4f6" }
+}
 
 pub const NAME: &str = "SUWS";
 pub const ALL_ASA_PANEL_COUNT: usize = 50;
